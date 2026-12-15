@@ -1,0 +1,681 @@
+// ==UserScript==
+// @name         Chord Numerals
+// @version      1.2.0
+// @description  dochord.com chords as Roman numerals in the current key
+// @match        *://*.dochord.com/*
+// @match        *://dochord.com/*
+// @run-at       document-idle
+// @grant        none
+// @downloadURL  https://raw.githubusercontent.com/pratpuang/chord-timings/main/chord-numerals.user.js
+// @updateURL    https://raw.githubusercontent.com/pratpuang/chord-timings/main/chord-numerals.user.js
+// ==/UserScript==
+(function () {
+var s = document.createElement('style');
+s.textContent = "/* numeral mode: hide the letter, show the numeral in the same spot */\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn],\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn] {\n  font-size: 0 !important;\n}\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn]::after,\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\n/* both mode: numeral, then the letter tucked in small as a subscript, no gap */\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::before {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn-letter);\n  font-size: calc(var(--rn-size, 15px) * 0.6);\n  font-family: system-ui, sans-serif;\n  font-weight: 600;\n  letter-spacing: 0;\n  margin-left: 1px;\n  vertical-align: sub;\n  line-height: 0;\n  opacity: 0.7;\n}\n/* key had to be guessed from the chords: dotted underline as a warning */\nhtml[data-rn-guessed] span.c_chord[data-rn]::after {\n  text-decoration: underline dotted;\n}\n\n/* the on-page \"Chord :\" switch (uses dochord's View-row classes; these only add the selected state) */\n#rn-toggle .rn-glyph { color: #111; font: 700 15px Georgia, \"Times New Roman\", serif; line-height: 1; }\n#rn-toggle .rn-glyph sub { font: 600 9px system-ui, sans-serif; opacity: .7; }\n#rn-toggle .single-action-view-item { opacity: .5; }\n#rn-toggle .single-action-view-item.rn-on { opacity: 1; }\n#rn-toggle .single-action-view-item.rn-on .single-action-view-item__text { font-weight: 700; }\n\n/* Google Funding Choices \"watch an ad to continue\" wall: hide it and give scrolling back */\n.fc-message-root, .fc-monetization-dialog-container, .fc-dialog-overlay { display: none !important; }\nhtml body { overflow: auto !important; }\n\n/* Play-along overlay (playalong.js). Flat, dark stage; motion = fast, accelerating, with a short\n   lean-back before each change. No glow, no squash. */\n#pa {\n  --pa-bg: #141414;\n  --pa-ink: #f2eee6;\n  --pa-dim: rgba(242, 238, 230, .45);\n  --pa-line: rgba(242, 238, 230, .12);\n  --pa-accent: #ff6b2c;\n  display: none;\n  position: fixed;\n  inset: 0;\n  z-index: 2147483646;\n  background: var(--pa-bg);\n  color: var(--pa-ink);\n  font: 400 15px/1.4 system-ui, -apple-system, \"Segoe UI\", sans-serif;\n  outline: none;\n  overflow: hidden;\n}\n#pa.pa-on { display: block; }\nhtml.pa-lock, html.pa-lock body { overflow: hidden !important; }\n#pa *, #pa *::before, #pa *::after { box-sizing: border-box; }\n#pa button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; }\n\n/* top line */\n#pa .pa-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 18px 24px; }\n#pa .pa-key { font: 700 15px Georgia, \"Times New Roman\", serif; color: var(--pa-dim); min-width: 120px; }\n#pa .pa-title { flex: 1; text-align: center; color: var(--pa-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#pa .pa-x { width: 40px; height: 40px; border-radius: 50%; font-size: 18px; color: var(--pa-dim); }\n#pa .pa-x:hover { background: var(--pa-line); color: var(--pa-ink); }\n\n/* picking a video / analysing */\n#pa .pa-setup { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(600px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; }\n#pa .pa-msg { font-size: 18px; margin: 0 0 16px; text-align: center; }\n#pa .pa-msg small { color: var(--pa-dim); font-size: 14px; }\n#pa .pa-msg a { color: var(--pa-accent); }\n#pa .pa-msg code { font-size: 14px; background: var(--pa-line); padding: 1px 6px; border-radius: 4px; }\n#pa .pa-results { display: grid; gap: 8px; }\n#pa .pa-pick { display: flex; gap: 14px; align-items: center; text-align: left; padding: 8px; border-radius: 12px; width: 100%; }\n#pa .pa-pick:hover { background: var(--pa-line); }\n#pa .pa-pick img { width: 128px; height: 72px; object-fit: cover; border-radius: 8px; flex: none; background: var(--pa-line); }\n#pa .pa-pick span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n#pa .pa-pick b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }\n#pa .pa-pick small { color: var(--pa-dim); }\n#pa .pa-searching { color: var(--pa-dim); text-align: center; margin: 8px 0 0; }\n#pa .pa-url { display: flex; gap: 8px; margin-top: 16px; }\n#pa .pa-url input { flex: 1; min-width: 0; font: inherit; color: var(--pa-ink); background: transparent; border: 1px solid var(--pa-line); border-radius: 10px; padding: 10px 12px; outline: none; }\n#pa .pa-url input:focus { border-color: var(--pa-dim); }\n#pa .pa-url button { padding: 10px 18px; border-radius: 10px; background: var(--pa-ink); color: var(--pa-bg); font-weight: 600; }\n\n/* which parts show in which state */\n#pa .pa-stage, #pa .pa-controls, #pa .pa-video, #pa .pa-hint { display: none; }\n#pa[data-state=\"loading\"] .pa-results, #pa[data-state=\"loading\"] .pa-url { display: none; }\n#pa[data-state=\"play\"] .pa-setup { display: none; }\n#pa[data-state=\"play\"] .pa-stage, #pa[data-state=\"play\"] .pa-video { display: block; }\n#pa[data-state=\"play\"] .pa-controls { display: flex; }\n#pa[data-state=\"play\"]:not(.pa-started) .pa-hint { display: block; }\n\n/* the carousel */\n#pa .pa-stage { position: absolute; inset: 0; pointer-events: none; } /* never covers the \u2715 / buttons */\n#pa .pa-chord {\n  position: absolute;\n  left: 50%;\n  top: 46%;\n  white-space: nowrap;\n  text-align: center;\n  font: 700 min(34vh, 22vw)/1 Georgia, \"Times New Roman\", serif;\n  letter-spacing: .01em;\n  opacity: 0;\n  transform: translate(calc(-50% + 62vw), -50%) scale(.3);\n  transition: transform .2s cubic-bezier(.55, 0, .9, .4), opacity .2s cubic-bezier(.55, 0, .9, .4);\n  will-change: transform, opacity;\n}\n#pa .pa-chord.pa-long { font-size: min(24vh, 15vw); }\n#pa .pa-chord.pa-xlong { font-size: min(17vh, 10.5vw); }\n#pa .pa-sub { display: block; font: 600 .2em system-ui, sans-serif; color: var(--pa-dim); margin-top: .15em; letter-spacing: 0; }\n#pa .pa-chord[data-slot=\"0\"] { opacity: 1; transform: translate(-50%, -50%) scale(1); }\n#pa .pa-chord[data-slot=\"1\"] { opacity: .3; transform: translate(calc(-50% + 36vw), -50%) scale(.36); }\n#pa .pa-chord[data-slot=\"-1\"] { opacity: 0; transform: translate(calc(-50% - 46vw), -50%) scale(.5); }\n#pa .pa-chord[data-slot=\"2\"] { opacity: 0; transform: translate(calc(-50% + 62vw), -50%) scale(.3); }\n#pa .pa-chord[data-slot=\"gone\"] { opacity: 0; transform: translate(calc(-50% - 46vw), -50%) scale(.5); transition: none; }\n#pa .pa-chord[data-slot=\"far\"] { opacity: 0; transform: translate(calc(-50% + 62vw), -50%) scale(.3); transition: none; }\n/* lean back just before the change lands */\n#pa .pa-wind .pa-chord { transition-duration: .09s; transition-timing-function: cubic-bezier(.2, .7, .3, 1); }\n#pa .pa-wind .pa-chord[data-slot=\"0\"] { transform: translate(calc(-50% + 1.6vw), -50%) scale(1); }\n#pa .pa-wind .pa-chord[data-slot=\"1\"] { transform: translate(calc(-50% + 37.5vw), -50%) scale(.36); }\n\n#pa .pa-label { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font: 600 clamp(16px, 3vh, 28px) system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: var(--pa-dim); }\n#pa .pa-bar { position: absolute; left: 50%; top: calc(46% + min(19vh, 12vw)); width: min(30vw, 360px); height: 6px; transform: translateX(-50%); background: var(--pa-line); border-radius: 3px; overflow: hidden; }\n#pa .pa-bar i { display: block; height: 100%; background: var(--pa-accent); transform-origin: left center; transform: scaleX(0); }\n\n#pa .pa-controls { position: absolute; left: 20px; bottom: 20px; gap: 6px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 380px); }\n#pa .pa-controls button { min-height: 44px; min-width: 52px; padding: 0 14px; border-radius: 12px; background: var(--pa-line); color: var(--pa-ink); font-size: 15px; font-weight: 600; letter-spacing: .02em; }\n#pa .pa-controls button:active { background: var(--pa-dim); }\n#pa .pa-sep { width: 10px; }\n#pa .pa-hint { position: absolute; right: 20px; bottom: 210px; width: 320px; text-align: center; color: var(--pa-accent); font-weight: 600; }\n@media (max-width: 760px) {\n  #pa .pa-video { width: 224px; height: 126px; }\n  #pa .pa-hint { width: 224px; bottom: 156px; }\n  #pa .pa-controls { left: 12px; right: 12px; bottom: 156px; max-width: none; }\n}\n#pa .pa-toast { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: var(--pa-line); font-size: 14px; opacity: 0; transition: opacity .15s; pointer-events: none; }\n#pa .pa-toast.pa-show { opacity: 1; }\n#pa .pa-video { position: absolute; right: 20px; bottom: 20px; width: 320px; height: 180px; border-radius: 10px; overflow: hidden; background: #000; }\n#pa .pa-video iframe { width: 100%; height: 100%; border: 0; display: block; }\n";
+document.head.appendChild(s);
+})();
+// Chord-letter -> Roman-numeral conversion. Pure functions, no DOM.
+// Loaded before content.js (shared content-script scope) and by test.js in Node.
+
+var ChordTheory = (function () {
+  var PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+
+  // semitones above the tonic -> [accidental, scale-step index]
+  var MAJOR_MAP = {
+    0: ['', 0], 1: ['b', 1], 2: ['', 1], 3: ['b', 2], 4: ['', 2], 5: ['', 3],
+    6: ['b', 4], 7: ['', 4], 8: ['b', 5], 9: ['', 5], 10: ['b', 6], 11: ['', 6]
+  };
+  // natural minor as the reference scale
+  var MINOR_MAP = {
+    0: ['', 0], 1: ['b', 1], 2: ['', 1], 3: ['', 2], 4: ['#', 2], 5: ['', 3],
+    6: ['b', 4], 7: ['', 4], 8: ['', 5], 9: ['#', 5], 10: ['', 6], 11: ['#', 6]
+  };
+
+  function pitchClass(letter, acc) {
+    var pc = PC[letter.toUpperCase()];
+    if (pc === undefined) return null;
+    if (acc === '#' || acc === '♯') pc += 1;
+    if (acc === 'b' || acc === '♭') pc -= 1;
+    return (pc + 12) % 12;
+  }
+
+  // "Key G", "Key F#", "Key Bb", "Key Am", "G#m" -> {tonic, minor}
+  function parseKey(text) {
+    if (!text) return null;
+    var m = String(text).match(/([A-G])([#b♯♭]?)\s*(m(?!aj)|min|minor)?/);
+    if (!m) return null;
+    return { tonic: pitchClass(m[1], m[2]), minor: !!m[3] };
+  }
+
+  // "F#m7b5/C#" -> {root, quality, bass} or null if it isn't a chord
+  function parseChord(text) {
+    var t = String(text).trim();
+    var m = t.match(/^([A-G])([#b♯♭]?)([^/\s]*)(?:\/([A-G])([#b♯♭]?))?$/);
+    if (!m) return null;
+    var q = m[3];
+    // reject anything with junk letters in the quality (e.g. words)
+    if (q && !/^(maj|ma|M|min|mi|m|dim|aug|sus|add|o|ø|\+|-|°|\d|b|#|♭|♯|\(|\)|,|Δ)*$/.test(q)) return null;
+    return {
+      root: pitchClass(m[1], m[2]),
+      quality: q,
+      bass: m[4] ? pitchClass(m[4], m[5]) : null
+    };
+  }
+
+  // quality string -> {minor, suffix}  (suffix is shown after the numeral)
+  function splitQuality(q) {
+    if (/^(maj|ma|M|Δ)/.test(q)) {
+      // Cmaj7, CM7, CΔ7  (a bare "M"/"maj" = plain major)
+      var rest = q.replace(/^(maj|ma|M|Δ)/, '');
+      return { minor: false, suffix: rest ? 'maj' + rest : '' };
+    }
+    if (/^(m7b5|m7-5|ø)/.test(q)) return { minor: true, suffix: 'ø7' + q.replace(/^(m7b5|m7-5|ø7?)/, '') };
+    if (/^(dim|o|°)/.test(q)) return { minor: true, suffix: '°' + q.replace(/^(dim|o|°)/, '') };
+    if (/^(aug|\+)/.test(q)) return { minor: false, suffix: '+' + q.replace(/^(aug|\+)/, '') };
+    if (/^(min|mi|m|-)/.test(q)) return { minor: true, suffix: q.replace(/^(min|mi|m|-)/, '') };
+    return { minor: false, suffix: q };
+  }
+
+  function degreeName(semis, key) {
+    var map = key.minor ? MINOR_MAP : MAJOR_MAP;
+    var d = map[(semis % 12 + 12) % 12];
+    return { acc: d[0], step: d[1] };
+  }
+
+  // chord text + key -> numeral string ("vi7", "V/3", "bVII") or null
+  function toNumeral(chordText, key) {
+    if (!key || key.tonic === null) return null;
+    var c = parseChord(chordText);
+    if (!c || c.root === null) return null;
+    var d = degreeName(c.root - key.tonic, key);
+    var q = splitQuality(c.quality);
+    var roman = ROMAN[d.step];
+    if (q.minor) roman = roman.toLowerCase();
+    var out = d.acc + roman + q.suffix;
+    if (c.bass !== null && c.bass !== c.root) {
+      var b = degreeName(c.bass - key.tonic, key);
+      out += '/' + b.acc + (b.step + 1); // bass as a scale-degree number
+    }
+    return out;
+  }
+
+  // Fallback when the page shows no key: best-fitting major key for a chord list.
+  function guessKey(chords) {
+    var best = null, bestScore = -1;
+    for (var k = 0; k < 12; k++) {
+      var score = 0;
+      chords.forEach(function (t, i) {
+        var c = parseChord(t);
+        if (!c) return;
+        var s = (c.root - k + 12) % 12;
+        var q = splitQuality(c.quality);
+        var diatonic = q.minor ? [2, 4, 9, 11].indexOf(s) >= 0 : [0, 5, 7].indexOf(s) >= 0;
+        if (diatonic) score += 2;
+        if (s === 0 && !q.minor) score += 1;
+        if (i === 0 && s === 0) score += 1;
+      });
+      if (score > bestScore) { bestScore = score; best = k; }
+    }
+    return best === null ? null : { tonic: best, minor: false };
+  }
+
+  return { parseKey: parseKey, parseChord: parseChord, toNumeral: toNumeral, guessKey: guessKey };
+})();
+
+
+
+// Overlays Roman-numeral chord names on dochord.com song pages.
+// The site's own chord text is left untouched (its transpose JS keeps working);
+// we hide it with CSS and show data-rn through ::after.
+
+(function () {
+  var CHORD_SEL = 'span.c_chord';
+  var KEY_SEL = '.single-key__select-label';
+  var settings = { mode: 'numeral' }; // 'numeral' | 'both' | 'off'
+  var scheduled = false;
+
+  function currentKey(chords) {
+    var label = document.querySelector(KEY_SEL);
+    var key = label ? ChordTheory.parseKey(label.textContent) : null;
+    if (key && key.tonic !== null) return { key: key, guessed: false };
+    var g = ChordTheory.guessKey(chords.map(function (el) { return el.textContent; }));
+    return { key: g, guessed: true };
+  }
+
+  // A "Chord :" row in dochord's own settings panel, built from the site's
+  // "View :" row classes so it inherits their look.
+  var MODES = [
+    { mode: 'numeral', glyph: 'IV', text: 'Numeral', title: 'แสดงคอร์ดเป็นตัวเลขโรมัน' },
+    { mode: 'both', glyph: 'IV<sub>F</sub>', text: 'Both', title: 'ตัวเลขโรมัน + ชื่อคอร์ด' },
+    { mode: 'off', glyph: 'F', text: 'Letter', title: 'ชื่อคอร์ดแบบเดิม' }
+  ];
+
+  function setMode(mode) {
+    settings.mode = mode;
+    if (hasChromeStorage()) chrome.storage.sync.set({ mode: mode });
+    else try { localStorage.setItem('rn-mode', mode); } catch (e) {}
+    schedule();
+  }
+
+  function ensureToggle() {
+    var row = document.getElementById('rn-toggle');
+    if (!row) {
+      var key = document.querySelector('.single-key');
+      if (!key) return;
+      row = document.createElement('div');
+      row.id = 'rn-toggle';
+      row.className = 'single-action';
+      row.innerHTML =
+        '<div class="single-action-view"><div class="single-action-view-title">Chord :</div>' +
+        '<div class="single-action-view-list">' +
+        MODES.map(function (m) {
+          return '<a class="single-action-view-item" href="javascript:;" data-rn-set="' + m.mode +
+            '" title="' + m.title + '"><div class="single-action-view-item__icon rn-glyph">' + m.glyph +
+            '</div><div class="single-action-view-item__text">' + m.text + '</div></a>';
+        }).join('') + '</div></div>';
+      row.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-rn-set]');
+        if (a) setMode(a.getAttribute('data-rn-set'));
+      });
+      key.insertAdjacentElement('afterend', row);
+    }
+    row.querySelectorAll('[data-rn-set]').forEach(function (a) {
+      a.classList.toggle('rn-on', a.getAttribute('data-rn-set') === settings.mode);
+    });
+  }
+
+  function render() {
+    scheduled = false;
+    var root = document.documentElement;
+    root.setAttribute('data-rn-mode', settings.mode);
+    ensureToggle();
+    var chords = Array.prototype.slice.call(document.querySelectorAll(CHORD_SEL));
+    if (!chords.length) return;
+    var info = currentKey(chords);
+    // follow the site's text-size control: numeral size = the lyric line's size
+    var p = chords[0].parentElement;
+    if (p) root.style.setProperty('--rn-size', getComputedStyle(p).fontSize);
+    chords.forEach(function (el) {
+      var rn = settings.mode === 'off' ? null : ChordTheory.toNumeral(el.textContent, info.key);
+      if (rn) {
+        if (el.getAttribute('data-rn') !== rn) el.setAttribute('data-rn', rn);
+        if (el.getAttribute('data-rn-letter') !== el.textContent.trim()) el.setAttribute('data-rn-letter', el.textContent.trim());
+      } else if (el.hasAttribute('data-rn')) {
+        el.removeAttribute('data-rn');
+      }
+    });
+    root.toggleAttribute('data-rn-guessed', !!info.guessed);
+  }
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(render, 30);
+  }
+
+  // Re-render when the site rewrites chord text (transpose) or the key label.
+  // Only text/child changes are watched, so our own attribute writes don't loop.
+  // Kill Google's "watch an ad to continue" wall the moment it appears.
+  function killAdWall() {
+    var wall = document.querySelectorAll('.fc-message-root, .fc-monetization-dialog-container');
+    if (!wall.length) return;
+    wall.forEach(function (el) { el.remove(); });
+    document.body.style.setProperty('overflow', 'auto', 'important');
+  }
+
+  new MutationObserver(function () { killAdWall(); schedule(); }).observe(document.documentElement, {
+    childList: true, characterData: true, subtree: true
+  });
+
+  function hasChromeStorage() {
+    return typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync;
+  }
+  // userscript build (iPad / Android): no chrome.storage, remember the mode per site instead
+  if (!hasChromeStorage()) {
+    try { settings.mode = localStorage.getItem('rn-mode') || 'numeral'; } catch (e) {}
+  }
+  if (hasChromeStorage()) {
+    chrome.storage.sync.get({ mode: 'numeral' }, function (s) { settings = s; schedule(); });
+    chrome.storage.onChanged.addListener(function (ch) {
+      if (ch.mode) { settings.mode = ch.mode.newValue; schedule(); }
+    });
+  }
+  schedule();
+})();
+
+// Play-along mode for dochord.com song pages.
+//  - Chrome extension (PC): talks to the local helper, which analyses new songs.
+//  - Userscript (iPad/Android): REMOTE mode — reads timings the PC already published to
+//    github.com/pratpuang/chord-timings. New songs have to be opened once on the PC first.
+// A "Play :" row under the Chord row opens a full-screen carousel: the current chord huge in the
+// middle, the next one dimmed beside it, sliding in on the recording's actual chord changes.
+// Timings come from helper/server.py, which lines dochord's own chord list up with the YouTube audio.
+// Spec: PLAY-ALONG-SPEC.md.
+
+(function () {
+  // Only OUR extension counts: the iPad "Userscripts" app runs scripts inside its own Safari extension,
+  // where a chrome.runtime exists but belongs to that app.
+  var REMOTE = true;
+  try { REMOTE = chrome.runtime.getManifest().name !== 'Chord Numerals'; } catch (e) {}
+  var PUBLISHED = 'https://raw.githubusercontent.com/pratpuang/chord-timings/main/timings/';
+  var songId = (location.pathname.match(/^\/(\d+)\/?$/) || [])[1];
+  if (!songId) return;
+
+  var STORE = 'pa:' + songId;
+  var YT = 'https://www.youtube.com';
+  var ui = null;           // overlay elements
+  var play = null;         // running session
+  var pollTimer = null;
+
+  // ---------- helpers ----------
+  function helper(path, method, body) {
+    return new Promise(function (res) {
+      try {
+        chrome.runtime.sendMessage({ type: 'pa', path: path, method: method, body: body }, function (r) {
+          res(chrome.runtime.lastError || !r ? { ok: false, offline: true } : r);
+        });
+      } catch (e) { res({ ok: false, offline: true }); }  // extension reloaded under the page
+    });
+  }
+  function storeGet() {
+    return new Promise(function (res) {
+      if (REMOTE) { try { res(JSON.parse(localStorage.getItem(STORE))); } catch (e) { res(null); } return; }
+      chrome.storage.local.get(STORE, function (o) { res(o[STORE] || null); });
+    });
+  }
+  function storeSet(v) {
+    if (REMOTE) { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch (e) {} return; }
+    var o = {}; o[STORE] = v; chrome.storage.local.set(o);
+  }
+  // timings the PC published (null if this song was never analysed)
+  function fetchPublished() {
+    return fetch(PUBLISHED + songId + '.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  function el(tag, cls, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtDur(s) { return s ? Math.floor(s / 60) + ':' + ('0' + Math.round(s % 60)).slice(-2) : ''; }
+
+  // dochord's chord list in page order, repeats of the same chord merged (G G Em Em -> G Em):
+  // a "change" to the same chord isn't a change you play.
+  function readChords() {
+    var out = [];
+    document.querySelectorAll('span.c_chord').forEach(function (e) {
+      var t = e.textContent.trim();
+      if (t && t !== out[out.length - 1]) out.push(t);
+    });
+    return out;
+  }
+  function currentKey(chords) {
+    var label = document.querySelector('.single-key__select-label');
+    var k = label ? ChordTheory.parseKey(label.textContent) : null;
+    if (k && k.tonic !== null) return { key: k, text: label.textContent.replace(/key/i, '').trim(), guessed: false };
+    var g = ChordTheory.guessKey(chords);
+    return { key: g, text: '', guessed: true };
+  }
+  // "คอร์ดเพลง ซมซาน โลโซ | dochord.com" -> "ซมซาน โลโซ" (title + artist: what YouTube search wants)
+  function songTitle() {
+    return document.title.split('|')[0].replace(/คอร์ดเพลง/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function pageVideoId() {
+    var re = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})/;
+    var nodes = document.querySelectorAll('iframe[src], iframe[data-src], a[href*="youtu"], [data-src*="youtu"], [data-id]');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      var m = re.exec(n.getAttribute('src') || n.getAttribute('data-src') || n.getAttribute('href') || '');
+      if (m) return m[1];
+      if (n.classList.contains('perfmatters-lazy-youtube') && /^[\w-]{11}$/.test(n.getAttribute('data-id') || '')) return n.getAttribute('data-id');
+    }
+    return null;
+  }
+
+  // ---------- the "Play :" row ----------
+  function ensureButton() {
+    if (document.getElementById('pa-row')) return;
+    var anchor = document.getElementById('rn-toggle');
+    if (!anchor || !document.querySelector('span.c_chord')) return;
+    var row = el('div', 'single-action');
+    row.id = 'pa-row';
+    row.innerHTML = '<div class="single-action-view"><div class="single-action-view-title">Play :</div>' +
+      '<div class="single-action-view-list"><a class="single-action-view-item rn-on" href="#" id="pa-open" title="เล่นตามเพลง">' +
+      '<div class="single-action-view-item__icon rn-glyph">&#9654;</div>' +
+      '<div class="single-action-view-item__text">Play along</div></a></div></div>';
+    row.querySelector('#pa-open').addEventListener('click', function (e) { e.preventDefault(); open(); });
+    anchor.insertAdjacentElement('afterend', row);
+  }
+  new MutationObserver(ensureButton).observe(document.documentElement, { childList: true, subtree: true });
+  ensureButton();
+
+  // ---------- overlay ----------
+  function buildUI() {
+    var root = el('div', 'pa');
+    root.id = 'pa';
+    root.tabIndex = -1;
+    root.innerHTML =
+      '<div class="pa-top"><span class="pa-key"></span><span class="pa-title"></span>' +
+      '<button class="pa-x" title="Close (Esc)">&#10005;</button></div>' +
+      '<div class="pa-setup"><p class="pa-msg"></p><div class="pa-results"></div>' +
+      '<form class="pa-url"><input type="text" placeholder="…or paste a YouTube link" spellcheck="false">' +
+      '<button type="submit">Use</button></form></div>' +
+      '<div class="pa-stage"><div class="pa-label"></div><div class="pa-track"></div>' +
+      '<div class="pa-bar"><i></i></div></div>' +
+      '<div class="pa-controls">' +
+      '<button data-pa="back" title="Back 5s (←)">&#8722;5s</button>' +
+      '<button data-pa="toggle" title="Play / pause (space)">&#9654;&#10074;&#10074;</button>' +
+      '<button data-pa="fwd" title="Forward 5s (→)">+5s</button>' +
+      '<span class="pa-sep"></span>' +
+      '<button data-pa="early" title="Chords earlier ([)">timing &#8722;</button>' +
+      '<button data-pa="late" title="Chords later (])">timing +</button></div>' +
+      '<div class="pa-hint">tap the video to start</div>' +
+      '<div class="pa-toast"></div><div class="pa-video"></div>';
+    document.body.appendChild(root);
+    ui = {
+      root: root, key: root.querySelector('.pa-key'), title: root.querySelector('.pa-title'),
+      msg: root.querySelector('.pa-msg'), results: root.querySelector('.pa-results'),
+      form: root.querySelector('.pa-url'), input: root.querySelector('.pa-url input'),
+      track: root.querySelector('.pa-track'), label: root.querySelector('.pa-label'),
+      bar: root.querySelector('.pa-bar i'), toast: root.querySelector('.pa-toast'),
+      video: root.querySelector('.pa-video')
+    };
+    root.querySelector('.pa-x').addEventListener('click', close);
+    ui.form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var m = /(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/.exec(ui.input.value) || /^([\w-]{11})$/.exec(ui.input.value.trim());
+      if (m) analyse(m[1]); else setMsg('That doesn’t look like a YouTube link.');
+    });
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-vid]');
+      if (b) analyse(b.getAttribute('data-vid'));
+      if (e.target.closest('[data-retry]')) setup();
+      var c = e.target.closest('[data-pa]');
+      if (c && play) control(c.getAttribute('data-pa'));
+    });
+  }
+  function setState(s) { ui.root.setAttribute('data-state', s); }
+  function setMsg(html) { ui.msg.innerHTML = html; }
+
+  function open() {
+    if (!ui) buildUI();
+    ui.root.classList.add('pa-on');
+    document.documentElement.classList.add('pa-lock');
+    window.addEventListener('keydown', onKey, true);
+    var chords = readChords();
+    var k = currentKey(chords);
+    ui.key.textContent = k.key ? 'Key ' + (k.text || '?') + (k.guessed ? ' (guessed)' : '') : '';
+    ui.title.textContent = songTitle();
+    storeGet().then(function (rec) {
+      if (rec && rec.n === chords.length && rec.times) start(rec);
+      else if (REMOTE) remoteLoad(chords);
+      else setup();
+    });
+    ui.root.focus();
+  }
+
+  function close() {
+    stopPlay();
+    clearTimeout(pollTimer);
+    if (!ui) return;
+    ui.root.classList.remove('pa-on');
+    document.documentElement.classList.remove('pa-lock');
+    window.removeEventListener('keydown', onKey, true);
+  }
+
+  // ---------- iPad / userscript: play what the PC published ----------
+  function remoteLoad(chords) {
+    setState('loading');
+    setMsg('Loading…');
+    fetchPublished().then(function (d) {
+      if (d && d.times && d.times.length === chords.length) {
+        var rec = { video_id: d.video_id, n: d.times.length, times: d.times, ends: d.ends, offset: 0 };
+        storeSet(rec);
+        start(rec);
+      } else if (d) {
+        setMsg('The chord sheet changed since your PC analysed it.<br><small>Open this song on your PC and hit Play along once to redo it.</small>');
+      } else {
+        setMsg('Not analysed yet.<br><small>Open this song on your PC and hit Play along once — it shows up here a minute later.</small>');
+      }
+    });
+  }
+
+  // ---------- picking a video + analysing ----------
+  function setup(note) {
+    stopPlay();
+    setState('setup');
+    ui.results.innerHTML = '';
+    setMsg('Checking the helper…');
+    helper('/health').then(function (r) {
+      if (!r.ok) {
+        setMsg('The helper isn’t running. Double-click <b>start-helper.bat</b> in ' +
+          '<code>Projects/chord-numerals/helper</code>, then <a href="#" data-retry>try again</a>.');
+        return;
+      }
+      setMsg(note || 'Which recording? Pick the version you’ll play along to.');
+      var own = pageVideoId();
+      var list = [];
+      if (own) list.push({ id: own, title: 'The video on this dochord page', channel: '', duration: null });
+      renderResults(list, true);
+      helper('/search?q=' + encodeURIComponent(songTitle())).then(function (s) {
+        var found = (s.ok && s.data.results) || [];
+        renderResults(list.concat(found.filter(function (x) { return x.id !== own; })), false);
+        if (!found.length && !own) setMsg('No YouTube results for this title — paste a link below.');
+      });
+    });
+  }
+  function renderResults(list, searching) {
+    ui.results.innerHTML = list.map(function (v) {
+      return '<button class="pa-pick" data-vid="' + esc(v.id) + '">' +
+        '<img src="https://i.ytimg.com/vi/' + esc(v.id) + '/mqdefault.jpg" alt="">' +
+        '<span><b>' + esc(v.title || v.id) + '</b><small>' + esc([v.channel, fmtDur(v.duration)].filter(Boolean).join(' · ')) +
+        '</small></span></button>';
+    }).join('') + (searching ? '<p class="pa-searching">searching YouTube…</p>' : '');
+  }
+
+  function analyse(videoId) {
+    setState('loading');
+    ui.results.innerHTML = '';
+    setMsg('Starting…');
+    var chords = readChords();
+    helper('/analyze', 'POST', { song_id: songId, video_id: videoId, chords: chords }).then(function (r) {
+      if (!r.ok) { fail(r.offline ? 'The helper stopped responding.' : (r.data && r.data.error) || 'Couldn’t start.'); return; }
+      poll(videoId, chords.length);
+    });
+  }
+  function poll(videoId, n) {
+    helper('/status/' + songId).then(function (r) {
+      if (!r.ok) { fail('The helper stopped responding.'); return; }
+      var s = r.data;
+      if (s.state === 'done') {
+        var rec = { video_id: videoId, n: n, times: s.result.times, ends: s.result.ends, offset: 0 };
+        storeSet(rec);
+        start(rec);
+      } else if (s.state === 'error') {
+        fail(esc(s.msg));
+      } else {
+        setMsg((s.state === 'downloading' ? 'Downloading the audio…' : 'Lining the chords up with the recording…') +
+          '<br><small>about a minute, once per song</small>');
+        pollTimer = setTimeout(function () { poll(videoId, n); }, 1500);
+      }
+    });
+  }
+  function fail(why) {
+    setup('Didn’t work: ' + why + '<br>Pick another version or paste a link.');
+  }
+
+  // ---------- performance ----------
+  function start(rec) {
+    stopPlay();
+    setState('play');
+    var chords = readChords();
+    var k = currentKey(chords);
+    var mode = document.documentElement.getAttribute('data-rn-mode') || 'numeral';
+    ui.track.innerHTML = '';
+    var items = chords.map(function (c) {
+      var rn = k.key ? ChordTheory.toNumeral(c, k.key) : null;
+      var main = mode === 'off' || !rn ? c : rn;
+      var sub = mode === 'both' && rn ? c : '';
+      var d = el('div', 'pa-chord', '<span class="pa-main">' + esc(main) + '</span>' +
+        (sub ? '<span class="pa-sub">' + esc(sub) + '</span>' : ''));
+      if (main.length > 7) d.classList.add('pa-xlong');          // bVIImaj7/3 shouldn't hit the next chord
+      else if (main.length > 4) d.classList.add('pa-long');
+      ui.track.appendChild(d);
+      return d;
+    });
+
+    var frame = el('iframe');
+    frame.allow = 'autoplay; encrypted-media';
+    frame.src = YT + '/embed/' + rec.video_id + '?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=' +
+      encodeURIComponent(location.origin);
+    ui.video.innerHTML = '';
+    ui.video.appendChild(frame);
+    ui.root.classList.remove('pa-started');
+
+    play = {
+      rec: rec, items: items, frame: frame, t: 0, at: 0, state: -1, rate: 1, ready: false,
+      offset: rec.offset || 0, shown: null, wind: false, raf: 0, hello: 0
+    };
+    window.addEventListener('message', onYT);
+    // the iframe only starts reporting time after it hears "listening"
+    play.hello = setInterval(function () {
+      if (!play || play.ready) return;
+      post({ event: 'listening', id: 'pa', channel: 'widget' });
+    }, 250);
+    tick();
+  }
+
+  function post(o) {
+    if (play && play.frame.contentWindow) play.frame.contentWindow.postMessage(JSON.stringify(o), YT);
+  }
+  function cmd(func, args) { post({ event: 'command', func: func, args: args || [] }); }
+
+  function onYT(e) {
+    if (!play || e.origin !== YT || e.source !== play.frame.contentWindow) return;
+    var d;
+    try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+    if (!d || !d.event) return;
+    if (d.event === 'onReady') { play.ready = true; clearInterval(play.hello); }
+    if (d.event === 'onStateChange' && typeof d.info === 'number') { play.state = d.info; play.at = performance.now(); }
+    if (d.event === 'onError') {
+      var code = d.info;
+      fail(code === 101 || code === 150 ? 'this video won’t play outside YouTube.' : 'YouTube player error ' + code + '.');
+      return;
+    }
+    var info = d.info;
+    if (!info) return;
+    play.ready = true;
+    clearInterval(play.hello);
+    if (typeof info.currentTime === 'number') { play.t = info.currentTime; play.at = performance.now(); }
+    if (typeof info.playerState === 'number') { play.state = info.playerState; play.at = performance.now(); }
+    if (typeof info.playbackRate === 'number') play.rate = info.playbackRate;
+  }
+
+  function clock() {
+    if (!play) return 0;
+    var t = play.t;
+    if (play.state === 1) t += (performance.now() - play.at) / 1000 * play.rate;
+    return t;
+  }
+
+  // index of the chord whose start is <= t (-1 = before the first)
+  function find(times, t) {
+    var lo = 0, hi = times.length - 1, ans = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (times[mid] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
+  }
+
+  var WIND = 0.09; // seconds of wind-up before each change
+
+  function tick() {
+    if (!play) return;
+    var r = play.rec;
+    var t = clock() + play.offset;
+    var i = find(r.times, t);
+    var off = i < 0 || (r.ends && t >= r.ends[i] && (i === r.times.length - 1 || t < r.times[i + 1]));
+    var key = i + (off ? 'o' : '');
+    if (key !== play.shown) { layout(i, off); play.shown = key; }
+
+    // progress toward the next change, and a short lean-back right before it lands
+    var next = r.times[i + 1];
+    var from = i < 0 ? 0 : (off ? r.ends[i] : r.times[i]);
+    var frac = next == null ? 0 : Math.max(0, Math.min(1, (t - from) / (next - from)));
+    ui.bar.style.transform = 'scaleX(' + frac + ')';
+    var wind = next != null && play.state === 1 && next - t < WIND && next - t > 0;
+    if (wind !== play.wind) { ui.track.classList.toggle('pa-wind', wind); play.wind = wind; }
+    if (play.state === 1 && !play.started) { play.started = true; ui.root.classList.add('pa-started'); }
+
+    play.raf = requestAnimationFrame(tick);
+  }
+
+  // slot 0 = centre (current), 1 = next, -1 = just left, 2 = waiting offstage right
+  function layout(i, off) {
+    var n = play.items.length;
+    ui.label.textContent = i < 0 ? 'intro' : (off ? (i === n - 1 ? 'outro' : 'instrumental') : '');
+    ui.track.classList.toggle('pa-rest', off);
+    for (var j = 0; j < n; j++) {
+      var slot = off ? (j > i ? j - i : j - i - 1) : j - i;
+      var e = play.items[j];
+      var near = slot >= -1 && slot <= 2;
+      e.setAttribute('data-slot', near ? String(slot) : (slot < 0 ? 'gone' : 'far'));
+    }
+  }
+
+  function stopPlay() {
+    if (!play) return;
+    cancelAnimationFrame(play.raf);
+    clearInterval(play.hello);
+    window.removeEventListener('message', onYT);
+    if (ui) { ui.video.innerHTML = ''; ui.track.classList.remove('pa-wind', 'pa-rest'); ui.label.textContent = ''; }
+    play = null;
+  }
+
+  function toast(text) {
+    ui.toast.textContent = text;
+    ui.toast.classList.add('pa-show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { ui.toast.classList.remove('pa-show'); }, 900);
+  }
+
+  function control(what) {
+    if (what === 'toggle') cmd(play.state === 1 ? 'pauseVideo' : 'playVideo');
+    else if (what === 'back' || what === 'fwd') {
+      var to = Math.max(0, clock() + (what === 'back' ? -5 : 5));
+      cmd('seekTo', [to, true]);
+      play.t = to; play.at = performance.now();
+    } else if (what === 'early' || what === 'late') {
+      play.offset = Math.round((play.offset + (what === 'early' ? -0.1 : 0.1)) * 10) / 10;
+      play.rec.offset = play.offset;
+      storeSet(play.rec);
+      toast('timing ' + (play.offset > 0 ? '+' : '') + play.offset.toFixed(1) + 's');
+    }
+  }
+
+  function onKey(e) {
+    if (!ui || !ui.root.classList.contains('pa-on')) return;
+    if (e.target === ui.input) { if (e.key === 'Escape') close(); return; }
+    var k = e.key;
+    if (k === 'Escape') { close(); }
+    else if (!play) { return; }
+    else if (k === ' ') control('toggle');
+    else if (k === 'ArrowLeft') control('back');
+    else if (k === 'ArrowRight') control('fwd');
+    else if (k === '[') control('early');
+    else if (k === ']') control('late');
+    else { return; }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  // clicking the video hands keyboard focus to YouTube's iframe; take it back so the keys still work
+  window.addEventListener('blur', function () {
+    if (!play || !ui) return;
+    setTimeout(function () { if (document.activeElement === play.frame) ui.root.focus(); }, 0);
+  });
+})();
