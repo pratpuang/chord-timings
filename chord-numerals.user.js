@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Chord Numerals
-// @version      1.4.0
+// @version      1.4.1
 // @description  dochord.com chords as Roman numerals in the current key
 // @match        *://*.dochord.com/*
 // @match        *://dochord.com/*
