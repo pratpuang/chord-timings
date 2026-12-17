@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Chord Numerals
-// @version      1.11.1
+// @version      1.12.0
 // @description  dochord.com chords as Roman numerals in the current key
 // @match        *://*.dochord.com/*
 // @match        *://dochord.com/*
@@ -911,14 +911,19 @@ var ChordTheory = (function () {
       .replace(/(^|\s)\*+/g, function (x) { return x.replace(/\*/g, ' '); });
   }
   function buildCards(rec, sheet) {
-    var lines = sheet.lines, cards = [], sung = {};
-    // sung lines (only if the sheet still reads the way it did when the helper timed it)
+    var lines = sheet.lines, cards = [], sung = {}, runs = [];
+    // sung lines (only if the sheet still reads the way it did when the helper timed it). kara is in
+    // sung order; v1.12 repeats a line once per time it's sung, so each run of one line = one card
     if (rec.kara && rec.kara.length && rec.klines && rec.klines.join('\n') === lines.join('\n')) {
-      rec.kara.forEach(function (k) { (sung[k[0]] || (sung[k[0]] = {}))[k[1]] = k[2]; });
-    } else sung = {};
-    Object.keys(sung).forEach(function (li) {
-      li = +li;
-      var text = mask(lines[li]), times = sung[li], ph = [], re = /\S+/g, m, last = 0;
+      var run = null;
+      rec.kara.forEach(function (k) {
+        if (!run || run.li !== k[0] || run.times[k[1]] != null) runs.push(run = { li: k[0], times: {} });
+        run.times[k[1]] = k[2];
+        sung[k[0]] = true;
+      });
+    }
+    runs.forEach(function (r) {
+      var li = r.li, text = mask(lines[li]), times = r.times, ph = [], re = /\S+/g, m, last = 0;
       while ((m = re.exec(text))) {
         var t0 = null;
         for (var c = m.index; c < m.index + m[0].length; c++) if (times[c] != null) { if (t0 == null) t0 = times[c]; last = Math.max(last, times[c]); }
