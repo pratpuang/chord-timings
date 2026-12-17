@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Chord Numerals
-// @version      1.6.0
+// @version      1.7.0
 // @description  dochord.com chords as Roman numerals in the current key
 // @match        *://*.dochord.com/*
 // @match        *://dochord.com/*
@@ -11,7 +11,7 @@
 // ==/UserScript==
 (function () {
 var s = document.createElement('style');
-s.textContent = "/* numeral mode: hide the letter, show the numeral in the same spot */\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn],\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn] {\n  font-size: 0 !important;\n}\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn]::after,\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\n/* both mode: numeral, then the letter tucked in small as a subscript, no gap */\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::before {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn-letter);\n  font-size: calc(var(--rn-size, 15px) * 0.6);\n  font-family: system-ui, sans-serif;\n  font-weight: 600;\n  letter-spacing: 0;\n  margin-left: 1px;\n  vertical-align: sub;\n  line-height: 0;\n  opacity: 0.7;\n}\n/* key had to be guessed from the chords: dotted underline as a warning */\nhtml[data-rn-guessed] span.c_chord[data-rn]::after {\n  text-decoration: underline dotted;\n}\n\n/* the on-page \"Chord :\" switch (uses dochord's View-row classes; these only add the selected state) */\n#rn-toggle .rn-glyph { color: #111; font: 700 15px Georgia, \"Times New Roman\", serif; line-height: 1; }\n#rn-toggle .rn-glyph sub { font: 600 9px system-ui, sans-serif; opacity: .7; }\n#rn-toggle .single-action-view-item { opacity: .5; }\n#rn-toggle .single-action-view-item.rn-on { opacity: 1; }\n#rn-toggle .single-action-view-item.rn-on .single-action-view-item__text { font-weight: 700; }\n\n/* Google Funding Choices \"watch an ad to continue\" wall: hide it and give scrolling back */\n.fc-message-root, .fc-monetization-dialog-container, .fc-dialog-overlay { display: none !important; }\nhtml body { overflow: auto !important; }\n\n/* ---- dochord ad boxes: the extension blocks the ad networks themselves (adblock-rules.json); this\n   hides whatever box is left behind, and on the iPad userscript it's the whole ad blocker ---- */\n.adsbygoogle, ins.adsbygoogle,\ndiv[id^=\"google_ads_iframe_\"], iframe[id^=\"google_ads_iframe_\"], [id^=\"div-gpt-ad\"], [id*=\"gpt-ad\" i],\n[id*=\"anymind\" i], [class*=\"anymind\" i], [id^=\"truvid\"], [class*=\"truvid\" i], [id*=\"trv-\" i], [class*=\"trv-\" i],\niframe[src*=\"klujo\"], .embedded-klujo, #embedded-klujo, iframe[src*=\"googlesyndication\"], iframe[src*=\"doubleclick\"],\niframe[src*=\"truvidplayer\"], [data-google-query-id], [id*=\"_ad_container\" i] {\n  display: none !important;\n}\n\n/* Play-along overlay (playalong.js) \u2014 Allo look: paper, ink, one loud colour, huge heavy type,\n   pill stickers, soft shadows instead of borders. Motion = fast, accelerating, a short lean-back\n   before each change. No glow, no squash. Fonts are injected by playalong.js (Allo + Anuphan). */\n#pa {\n  /* dark Allo: near-black paper, white ink, the same loud orange */\n  --pa-paper: #0e0e0f;\n  --pa-ink: #f4f4f2;\n  --pa-grey: #8c8c8c;\n  --pa-faint: #3d3d40;\n  --pa-line: #232326;\n  --pa-card: #1a1a1c;\n  --pa-loud: #f08a24;\n  /* chord function: home (tonic) / away (subdominant) / tension (dominant) */\n  --pa-T: #5fd49a;\n  --pa-S: #6fa9ff;\n  --pa-D: #ff8a3d;\n  --pa-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .45);\n  --pa-spring: cubic-bezier(.3, 1.6, .5, 1);\n  --pa-font: \"PA Allo\", Anuphan, system-ui, -apple-system, \"Segoe UI\", sans-serif;\n  --pa-thai: Anuphan, \"PA Allo\", system-ui, sans-serif;\n  display: none;\n  position: fixed;\n  inset: 0;\n  z-index: 2147483646;\n  background: var(--pa-paper);\n  color: var(--pa-ink);\n  font: 500 15px/1.4 var(--pa-font);\n  outline: none;\n  overflow: hidden;\n}\n#pa.pa-on { display: block; }\nhtml.pa-lock, html.pa-lock body { overflow: hidden !important; }\n#pa *, #pa *::before, #pa *::after { box-sizing: border-box; }\n#pa button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }\n\n/* top line: key sticker \u00b7 title \u00b7 close */\n#pa .pa-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 18px 22px; }\n#pa .pa-key:not(:empty) {\n  display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper);\n  font-weight: 800; font-size: 15px; letter-spacing: -.01em; transform: rotate(-5deg); animation: pa-sway 3s ease-in-out infinite;\n}\n#pa .pa-title { flex: 1; text-align: center; font: 600 15px var(--pa-thai); color: var(--pa-grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#pa .pa-x { width: 44px; height: 44px; border-radius: 50%; font-size: 17px; color: var(--pa-ink); background: var(--pa-card); box-shadow: var(--pa-shadow); transition: transform .25s var(--pa-spring); }\n#pa .pa-x:hover { transform: translateY(-2px) rotate(-6deg); }\n@keyframes pa-sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-2deg); } }\n\n/* picking a video / analysing */\n#pa .pa-setup { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; padding: 6px; }\n#pa .pa-msg { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; margin: 0 0 20px; text-align: center; }\n#pa .pa-msg small { display: inline-block; margin-top: 6px; color: var(--pa-grey); font-size: 15px; font-weight: 500; letter-spacing: 0; }\n#pa .pa-msg a { color: var(--pa-loud); }\n#pa .pa-msg code { font-size: 14px; background: var(--pa-line); padding: 1px 6px; border-radius: 6px; }\n#pa .pa-results { display: grid; gap: 10px; }\n#pa .pa-pick { display: flex; gap: 14px; align-items: center; text-align: left; padding: 10px; border-radius: 20px; width: 100%; background: var(--pa-card); box-shadow: var(--pa-shadow); transition: transform .25s var(--pa-spring); animation: pa-pop .3s var(--pa-spring) both; }\n#pa .pa-pick:hover { transform: translateY(-3px) rotate(-.6deg); }\n#pa .pa-pick img { width: 128px; height: 72px; object-fit: cover; border-radius: 12px; flex: none; background: var(--pa-line); }\n#pa .pa-pick span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n#pa .pa-pick b { font: 700 15px var(--pa-thai); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }\n#pa .pa-pick small { color: var(--pa-grey); }\n#pa .pa-searching { color: var(--pa-grey); text-align: center; margin: 10px 0 0; }\n#pa .pa-url { display: flex; gap: 8px; margin-top: 16px; }\n#pa .pa-url input { flex: 1; min-width: 0; font: inherit; color: var(--pa-ink); background: var(--pa-card); border: 0; box-shadow: var(--pa-shadow); border-radius: 999px; padding: 12px 18px; outline: none; }\n#pa .pa-url input:focus { box-shadow: var(--pa-shadow), 0 0 0 2px var(--pa-loud); }\n#pa .pa-url button { padding: 12px 22px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper); font-weight: 800; transition: transform .25s var(--pa-spring); }\n#pa .pa-url button:hover { transform: translateY(-2px); }\n@keyframes pa-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }\n\n/* which parts show in which state */\n#pa .pa-stage, #pa .pa-controls, #pa .pa-video, #pa .pa-hint { display: none; }\n#pa[data-state=\"loading\"] .pa-results, #pa[data-state=\"loading\"] .pa-url { display: none; }\n#pa[data-state=\"play\"] .pa-setup { display: none; }\n#pa[data-state=\"play\"] .pa-stage, #pa[data-state=\"play\"] .pa-video { display: block; }\n#pa[data-state=\"play\"] .pa-controls { display: flex; }\n#pa[data-state=\"play\"]:not(.pa-started) .pa-hint { display: block; }\n\n/* the carousel */\n#pa .pa-stage { position: absolute; inset: 0; pointer-events: none; } /* never covers the \u2715 / buttons */\n#pa .pa-chord {\n  position: absolute;\n  left: 50%;\n  top: 38%;\n  white-space: nowrap;\n  text-align: center;\n  font: 900 min(34vh, 22vw)/1 var(--pa-font);\n  font-feature-settings: \"cv04\" 1;   /* Allo's serifed I: a bare-bar \"II\" reads as a pause icon */\n  letter-spacing: .01em;\n  opacity: 0;\n  transform: translate(calc(-50% + 62vw), -50%) scale(.3);\n  transition: transform .2s cubic-bezier(.55, 0, .9, .4), opacity .2s cubic-bezier(.55, 0, .9, .4), color .2s;\n  will-change: transform, opacity;\n}\n#pa .pa-chord.pa-long { font-size: min(26vh, 16vw); }\n#pa .pa-chord.pa-xlong { font-size: min(19vh, 11.5vw); }\n#pa .pa-acc { font-size: .55em; vertical-align: .55em; margin-right: .02em; }\n#pa .pa-q { font-size: .42em; font-weight: 800; letter-spacing: -.02em; vertical-align: .95em; margin-left: .04em; color: var(--pa-loud); }\n#pa .pa-sub { display: block; font: 700 .16em var(--pa-font); color: var(--pa-grey); margin-top: .2em; letter-spacing: 0; }\n#pa .pa-chord[data-slot=\"0\"] { opacity: 1; transform: translate(-50%, -50%) scale(1); }\n#pa .pa-chord[data-slot=\"1\"] { opacity: 1; color: var(--pa-faint); transform: translate(calc(-50% + 36vw), -50%) scale(.36); }\n#pa .pa-chord[data-slot=\"1\"] .pa-q { color: var(--pa-faint); }\n#pa .pa-chord[data-slot=\"-1\"] { opacity: 0; transform: translate(calc(-50% - 46vw), -50%) scale(.5); }\n#pa .pa-chord[data-slot=\"2\"] { opacity: 0; transform: translate(calc(-50% + 62vw), -50%) scale(.3); }\n#pa .pa-chord[data-slot=\"gone\"] { opacity: 0; transform: translate(calc(-50% - 46vw), -50%) scale(.5); transition: none; }\n#pa .pa-chord[data-slot=\"far\"] { opacity: 0; transform: translate(calc(-50% + 62vw), -50%) scale(.3); transition: none; }\n/* lean back just before the change lands */\n#pa .pa-wind .pa-chord { transition-duration: .09s; transition-timing-function: cubic-bezier(.2, .7, .3, 1); }\n#pa .pa-wind .pa-chord[data-slot=\"0\"] { transform: translate(calc(-50% + 1.6vw), -50%) scale(1) rotate(-2deg); }\n#pa .pa-wind .pa-chord[data-slot=\"1\"] { transform: translate(calc(-50% + 37.5vw), -50%) scale(.36); }\n\n/* intro / instrumental / outro: a sticker where the chord would be */\n#pa .pa-label:not(:empty) {\n  position: absolute; z-index: 2; left: 50%; top: 38%; transform: translate(-50%, -50%) rotate(-4deg);\n  padding: 10px 26px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper);\n  font: 800 clamp(18px, 3.4vh, 30px) var(--pa-font); letter-spacing: .02em; text-transform: lowercase;\n  animation: pa-label 3s ease-in-out infinite;\n}\n@keyframes pa-label { 0%, 100% { transform: translate(-50%, -50%) rotate(-4deg); } 50% { transform: translate(-50%, -50%) rotate(-1deg); } }\n#pa .pa-bar { position: absolute; left: 50%; top: calc(38% + min(20vh, 13vw)); width: min(34vw, 420px); height: 10px; transform: translateX(-50%); background: var(--pa-line); border-radius: 999px; overflow: hidden; }\n#pa .pa-bar i { display: block; height: 100%; border-radius: 999px; background: var(--pa-loud); transform-origin: left center; transform: scaleX(0); }\n\n/* lyrics: the line being sung, popped in when the singer starts it; the next line quiet underneath.\n   Before the lyric pass lands, the current chord's syllables are lit instead (the fallback). */\n#pa .pa-lyrics { position: absolute; left: 50%; top: calc(38% + min(20vh, 13vw) + 40px); transform: translateX(-50%); width: min(94vw, 1200px); text-align: center; font-family: var(--pa-thai); }\n#pa .pa-line { font-size: clamp(26px, 5.6vh, 58px); font-weight: 700; line-height: 1.45; white-space: pre-wrap; min-height: 1.45em; color: var(--pa-ink); transition: opacity .2s; }\n#pa .pa-line .pa-sung { color: var(--pa-ink); }\n#pa .pa-line b { font-weight: 700; color: var(--pa-loud); }\n#pa .pa-line .pa-later { color: #6a6a6f; }\n#pa .pa-line .pa-ph { color: #5d5d62; transition: color .12s; }\n#pa .pa-line .pa-ph.pa-now { color: var(--pa-loud); }\n#pa .pa-line .pa-ph.pa-done { color: var(--pa-ink); }\n#pa .pa-line.pa-pop { animation: pa-linepop .28s cubic-bezier(.3, 1.4, .5, 1) both; }\n#pa .pa-line.pa-soon { opacity: .4; }\n@keyframes pa-linepop { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }\n#pa .pa-line2 { margin-top: 10px; font-size: clamp(16px, 3vh, 28px); font-weight: 600; color: #3f3f44; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n\n/* controls: two white pill groups, bottom left */\n#pa .pa-controls { position: absolute; left: 20px; bottom: 20px; gap: 10px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 380px); }\n#pa .pa-group { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--pa-card); box-shadow: var(--pa-shadow); }\n#pa .pa-group button { min-height: 44px; min-width: 48px; padding: 0 14px; border-radius: 999px; font-size: 16px; font-weight: 800; transition: transform .25s var(--pa-spring), background .15s; }\n#pa .pa-group button:hover { background: var(--pa-line); transform: translateY(-1px); }\n#pa .pa-group button:active { transform: scale(.94); }\n#pa .pa-group .pa-play { background: var(--pa-ink); color: var(--pa-paper); min-width: 56px; }\n#pa .pa-group .pa-play:hover { background: var(--pa-ink); }\n#pa .pa-offset { padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--pa-grey); font-variant-numeric: tabular-nums; white-space: nowrap; }\n#pa .pa-hint {\n  position: absolute; right: 40px; bottom: 214px; padding: 8px 16px; border-radius: 999px; background: var(--pa-loud); color: #111;\n  font-weight: 800; transform: rotate(4deg); animation: pa-hint 3s ease-in-out infinite;\n}\n@keyframes pa-hint { 0%, 100% { transform: rotate(4deg); } 50% { transform: rotate(1deg) translateY(-3px); } }\n#pa .pa-toast { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -8px); padding: 8px 16px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper); font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .15s, transform .25s var(--pa-spring); pointer-events: none; z-index: 3; }\n#pa .pa-toast.pa-show { opacity: 1; transform: translate(-50%, 0); }\n#pa .pa-video { position: absolute; right: 20px; bottom: 20px; width: 320px; height: 180px; border-radius: 22px; overflow: hidden; background: #000; box-shadow: var(--pa-shadow); }\n#pa .pa-video iframe { width: 100%; height: 100%; border: 0; display: block; }\n@media (max-width: 760px) {\n  #pa .pa-video { width: 224px; height: 126px; border-radius: 16px; }\n  #pa .pa-hint { right: 24px; bottom: 160px; }\n  #pa .pa-controls { left: 12px; right: 12px; bottom: 156px; max-width: none; }\n}\n\n/* numeral + chord name mode: the name sits under the numeral, so the bar and lyrics move down */\n#pa.pa-both .pa-chord { top: 34%; }\n#pa.pa-both .pa-label:not(:empty) { top: 34%; }\n#pa.pa-both .pa-bar { top: calc(34% + min(20vh, 13vw) + min(8vh, 5.2vw)); }\n#pa.pa-both .pa-lyrics { top: calc(34% + min(20vh, 13vw) + min(8vh, 5.2vw) + 36px); }\n\n/* ---- function colours + out-of-key tags ---- */\n#pa .pa-chord[data-slot=\"0\"].pa-fn-T { color: var(--pa-T); }\n#pa .pa-chord[data-slot=\"0\"].pa-fn-S { color: var(--pa-S); }\n#pa .pa-chord[data-slot=\"0\"].pa-fn-D { color: var(--pa-D); }\n#pa .pa-chord .pa-q { color: inherit; opacity: .7; }\n#pa .pa-chord[data-slot=\"1\"] .pa-q { color: inherit; }\n#pa .pa-tag {\n  position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, .05em) rotate(-4deg);\n  padding: .22em .75em; border-radius: 999px; background: #26262a; color: var(--pa-ink);\n  font: 800 max(13px, .1em) var(--pa-font); letter-spacing: 0; white-space: nowrap; opacity: 0; transition: opacity .15s;\n}\n#pa .pa-chord[data-slot=\"0\"] .pa-tag { opacity: 1; }\n\n/* ---- the queue after the next chord: \"then vi \u203a IV \u203a V\" under the faint next chord ---- */\n#pa .pa-strip { position: absolute; left: calc(50% + 36vw); top: calc(38% + min(9vh, 6vw)); transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font-family: var(--pa-font); font-feature-settings: \"cv04\" 1; }\n#pa .pa-strip em { font: 700 13px var(--pa-font); font-style: normal; color: #5d5d62; text-transform: uppercase; letter-spacing: .08em; }\n#pa .pa-strip b { font-weight: 700; font-size: 16px; color: #45454a; }\n#pa .pa-strip span { font-weight: 800; color: #8a8a90; line-height: 1; }\n#pa .pa-strip span:nth-of-type(1) { font-size: clamp(22px, 3.8vh, 34px); }\n#pa .pa-strip span:nth-of-type(2) { font-size: clamp(18px, 3vh, 27px); opacity: .7; }\n#pa .pa-strip span:nth-of-type(3) { font-size: clamp(15px, 2.4vh, 21px); opacity: .45; }\n#pa .pa-strip .pa-fn-T { color: var(--pa-T); }\n#pa .pa-strip .pa-fn-S { color: var(--pa-S); }\n#pa .pa-strip .pa-fn-D { color: var(--pa-D); }\n#pa.pa-both .pa-strip { top: calc(34% + min(13vh, 8vw)); }\n\n/* ---- section timeline: lives in the top row (key \u00b7 sections \u00b7 close), slim bars + small labels ---- */\n#pa .pa-sections { display: none; flex: 1; min-width: 0; gap: 3px; align-self: center; }\n#pa[data-state=\"play\"] .pa-sections:not(:empty) { display: flex; }\n#pa[data-state=\"play\"] .pa-sections:not(:empty) ~ .pa-x { margin-left: 0; }\n#pa[data-state=\"play\"] .pa-title:has(+ .pa-sections:not(:empty)) { display: none; }\n#pa .pa-sections button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 6px 0; }\n#pa .pa-sections button:focus { outline: none; }\n#pa .pa-sections s { display: block; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: #2a2a2e; text-decoration: none; transition: background .15s; }\n#pa .pa-sections i { position: absolute; inset: 0; background: var(--pa-loud); transform-origin: left; transform: scaleX(0); }\n#pa .pa-sections span { font: 800 10px var(--pa-font); letter-spacing: .08em; text-transform: uppercase; color: #4d4d52; text-align: left; padding-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .15s; }\n#pa .pa-sections button:hover s { background: #3a3a3f; }\n#pa .pa-sections button:hover span { color: var(--pa-ink); }\n#pa .pa-sections .pa-past s { background: #47474c; }\n#pa .pa-sections .pa-past i { transform: scaleX(0) !important; }\n#pa .pa-sections .pa-cur span { color: var(--pa-ink); }\n\n/* ---- the current section's name, just left of the progress bar; bounces when it changes ---- */\n#pa .pa-banner { position: absolute; top: calc(38% + min(20vh, 13vw) + 5px); right: calc(50% + min(17vw, 210px) + 16px); transform: translateY(-50%);\n  font: 800 clamp(12px, 1.8vh, 16px) var(--pa-font); letter-spacing: .1em; text-transform: uppercase; color: var(--pa-loud); white-space: nowrap; }\n#pa.pa-both .pa-banner { top: calc(34% + min(20vh, 13vw) + min(8vh, 5.2vw) + 5px); }\n#pa .pa-banner.pa-show { animation: pa-banner .45s cubic-bezier(.3, 1.6, .5, 1); }\n@keyframes pa-banner { from { transform: translateY(-50%) scale(.6); opacity: 0; } to { transform: translateY(-50%) scale(1); opacity: 1; } }\n";
+s.textContent = "/* numeral mode: hide the letter, show the numeral in the same spot */\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn],\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn] {\n  font-size: 0 !important;\n}\nhtml[data-rn-mode=\"numeral\"] span.c_chord[data-rn]::after,\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\n/* both mode: numeral, then the letter tucked in small as a subscript, no gap */\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::before {\n  content: attr(data-rn);\n  font-size: var(--rn-size, 15px);\n  font-family: Georgia, \"Times New Roman\", serif;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\nhtml[data-rn-mode=\"both\"] span.c_chord[data-rn]::after {\n  content: attr(data-rn-letter);\n  font-size: calc(var(--rn-size, 15px) * 0.6);\n  font-family: system-ui, sans-serif;\n  font-weight: 600;\n  letter-spacing: 0;\n  margin-left: 1px;\n  vertical-align: sub;\n  line-height: 0;\n  opacity: 0.7;\n}\n/* key had to be guessed from the chords: dotted underline as a warning */\nhtml[data-rn-guessed] span.c_chord[data-rn]::after {\n  text-decoration: underline dotted;\n}\n\n/* the on-page \"Chord :\" switch (uses dochord's View-row classes; these only add the selected state) */\n#rn-toggle .rn-glyph { color: #111; font: 700 15px Georgia, \"Times New Roman\", serif; line-height: 1; }\n#rn-toggle .rn-glyph sub { font: 600 9px system-ui, sans-serif; opacity: .7; }\n#rn-toggle .single-action-view-item { opacity: .5; }\n#rn-toggle .single-action-view-item.rn-on { opacity: 1; }\n#rn-toggle .single-action-view-item.rn-on .single-action-view-item__text { font-weight: 700; }\n\n/* Google Funding Choices \"watch an ad to continue\" wall: hide it and give scrolling back */\n.fc-message-root, .fc-monetization-dialog-container, .fc-dialog-overlay { display: none !important; }\nhtml body { overflow: auto !important; }\n\n/* ---- dochord ad boxes: the extension blocks the ad networks themselves (adblock-rules.json); this\n   hides whatever box is left behind, and on the iPad userscript it's the whole ad blocker ---- */\n.adsbygoogle, ins.adsbygoogle,\ndiv[id^=\"google_ads_iframe_\"], iframe[id^=\"google_ads_iframe_\"], [id^=\"div-gpt-ad\"], [id*=\"gpt-ad\" i],\n[id*=\"anymind\" i], [class*=\"anymind\" i], [id^=\"truvid\"], [class*=\"truvid\" i], [id*=\"trv-\" i], [class*=\"trv-\" i],\niframe[src*=\"klujo\"], .embedded-klujo, #embedded-klujo, iframe[src*=\"googlesyndication\"], iframe[src*=\"doubleclick\"],\niframe[src*=\"truvidplayer\"], [data-google-query-id], [id*=\"_ad_container\" i] {\n  display: none !important;\n}\n\n/* Play-along overlay (playalong.js) \u2014 Allo look: paper, ink, one loud colour, huge heavy type,\n   pill stickers, soft shadows instead of borders. Motion = fast, accelerating, a short lean-back\n   before each change. No glow, no squash. Fonts are injected by playalong.js (Allo + Anuphan). */\n#pa {\n  /* dark Allo: near-black paper, white ink, the same loud orange */\n  --pa-paper: #0e0e0f;\n  --pa-ink: #f4f4f2;\n  --pa-grey: #8c8c8c;\n  --pa-faint: #3d3d40;\n  --pa-line: #232326;\n  --pa-card: #1a1a1c;\n  --pa-loud: #f08a24;\n  /* chord function: home (tonic) / away (subdominant) / tension (dominant) */\n  --pa-T: #5fd49a;\n  --pa-S: #6fa9ff;\n  --pa-D: #ff8a3d;\n  --pa-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .45);\n  --pa-spring: cubic-bezier(.3, 1.6, .5, 1);\n  --pa-font: \"PA Allo\", Anuphan, system-ui, -apple-system, \"Segoe UI\", sans-serif;\n  --pa-thai: Anuphan, \"PA Allo\", system-ui, sans-serif;\n  display: none;\n  position: fixed;\n  inset: 0;\n  z-index: 2147483646;\n  background: var(--pa-paper);\n  color: var(--pa-ink);\n  font: 500 15px/1.4 var(--pa-font);\n  outline: none;\n  overflow: hidden;\n}\n#pa.pa-on { display: block; }\nhtml.pa-lock, html.pa-lock body { overflow: hidden !important; }\n#pa *, #pa *::before, #pa *::after { box-sizing: border-box; }\n#pa button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }\n\n/* top line: key sticker \u00b7 title \u00b7 close */\n#pa .pa-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 18px 22px; }\n#pa .pa-key:not(:empty) {\n  display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper);\n  font-weight: 800; font-size: 15px; letter-spacing: -.01em; transform: rotate(-5deg); animation: pa-sway 3s ease-in-out infinite;\n}\n#pa .pa-title { flex: 1; text-align: center; font: 600 15px var(--pa-thai); color: var(--pa-grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n#pa .pa-x { width: 44px; height: 44px; border-radius: 50%; font-size: 17px; color: var(--pa-ink); background: var(--pa-card); box-shadow: var(--pa-shadow); transition: transform .25s var(--pa-spring); }\n#pa .pa-x:hover { transform: translateY(-2px) rotate(-6deg); }\n@keyframes pa-sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(-2deg); } }\n\n/* picking a video / analysing */\n#pa .pa-setup { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; padding: 6px; }\n#pa .pa-msg { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; margin: 0 0 20px; text-align: center; }\n#pa .pa-msg small { display: inline-block; margin-top: 6px; color: var(--pa-grey); font-size: 15px; font-weight: 500; letter-spacing: 0; }\n#pa .pa-msg a { color: var(--pa-loud); }\n#pa .pa-msg code { font-size: 14px; background: var(--pa-line); padding: 1px 6px; border-radius: 6px; }\n#pa .pa-results { display: grid; gap: 10px; }\n#pa .pa-pick { display: flex; gap: 14px; align-items: center; text-align: left; padding: 10px; border-radius: 20px; width: 100%; background: var(--pa-card); box-shadow: var(--pa-shadow); transition: transform .25s var(--pa-spring); animation: pa-pop .3s var(--pa-spring) both; }\n#pa .pa-pick:hover { transform: translateY(-3px) rotate(-.6deg); }\n#pa .pa-pick img { width: 128px; height: 72px; object-fit: cover; border-radius: 12px; flex: none; background: var(--pa-line); }\n#pa .pa-pick span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }\n#pa .pa-pick b { font: 700 15px var(--pa-thai); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }\n#pa .pa-pick small { color: var(--pa-grey); }\n#pa .pa-searching { color: var(--pa-grey); text-align: center; margin: 10px 0 0; }\n#pa .pa-url { display: flex; gap: 8px; margin-top: 16px; }\n#pa .pa-url input { flex: 1; min-width: 0; font: inherit; color: var(--pa-ink); background: var(--pa-card); border: 0; box-shadow: var(--pa-shadow); border-radius: 999px; padding: 12px 18px; outline: none; }\n#pa .pa-url input:focus { box-shadow: var(--pa-shadow), 0 0 0 2px var(--pa-loud); }\n#pa .pa-url button { padding: 12px 22px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper); font-weight: 800; transition: transform .25s var(--pa-spring); }\n#pa .pa-url button:hover { transform: translateY(-2px); }\n@keyframes pa-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }\n\n/* which parts show in which state */\n#pa .pa-stage, #pa .pa-controls, #pa .pa-video, #pa .pa-hint { display: none; }\n#pa[data-state=\"loading\"] .pa-results, #pa[data-state=\"loading\"] .pa-url { display: none; }\n#pa[data-state=\"play\"] .pa-setup { display: none; }\n#pa[data-state=\"play\"] .pa-stage, #pa[data-state=\"play\"] .pa-video { display: block; }\n#pa[data-state=\"play\"] .pa-controls { display: flex; }\n#pa[data-state=\"play\"]:not(.pa-started) .pa-hint { display: block; }\n\n/* the stage: the line being sung, its chords sitting above the words, the next line faint below.\n   Everything is normal text flow (no absolute chord positions), so nothing can overlap. */\n#pa .pa-stage { position: absolute; inset: 0; pointer-events: none; } /* never covers the \u2715 / buttons */\n#pa .pa-cards {\n  position: absolute; left: 50%; top: 84px; bottom: 228px; transform: translateX(-50%); width: min(94vw, 1240px);\n  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: clamp(18px, 4vh, 44px);\n  text-align: center; font-family: var(--pa-thai);\n}\n#pa .pa-banner { min-height: 1.2em; font: 800 clamp(12px, 1.8vh, 16px) var(--pa-font); letter-spacing: .1em; text-transform: uppercase; color: var(--pa-loud); white-space: nowrap; }\n#pa .pa-banner.pa-show { animation: pa-banner .45s cubic-bezier(.3, 1.6, .5, 1); }\n@keyframes pa-banner { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }\n#pa .pa-line, #pa .pa-line2 { width: 100%; overflow: hidden; line-height: 1.15; }\n#pa .pa-line { font-size: clamp(28px, 7.6vh, 80px); font-weight: 700; color: var(--pa-ink); transition: opacity .2s; }\n#pa .pa-line2 { font-size: clamp(17px, 3.2vh, 32px); font-weight: 600; opacity: .38; }\n#pa .pa-line.pa-pop { animation: pa-linepop .28s cubic-bezier(.3, 1.4, .5, 1) both; }\n#pa .pa-line.pa-soon { opacity: .4; }\n@keyframes pa-linepop { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }\n\n/* a word = one or more chunks; a chunk = [chord over text]. Chunks never break inside, words wrap at spaces */\n#pa .pa-w { display: inline-block; white-space: nowrap; margin-bottom: .18em; transition: color .12s; }\n#pa .pa-k { display: inline-flex; flex-direction: column; align-items: flex-start; vertical-align: bottom; }\n#pa .pa-c {\n  display: block; padding-right: .3em; font: 900 .62em/1.1 var(--pa-font); font-feature-settings: \"cv04\" 1;\n  letter-spacing: .01em; color: var(--pa-ink); white-space: nowrap;\n}\n#pa .pa-c small { font: 700 .5em var(--pa-font); color: var(--pa-grey); margin-left: .3em; letter-spacing: 0; }\n#pa .pa-c.pa-none { visibility: hidden; }\n#pa .pa-s { white-space: pre; }\n#pa .pa-acc { font-size: .7em; vertical-align: .3em; }\n#pa .pa-q { font-size: .62em; font-weight: 800; letter-spacing: -.02em; vertical-align: .45em; margin-left: .03em; opacity: .75; }\n#pa .pa-c.pa-fn-T { color: var(--pa-T); }\n#pa .pa-c.pa-fn-S { color: var(--pa-S); }\n#pa .pa-c.pa-fn-D { color: var(--pa-D); }\n/* timed by the singing: grey until sung, orange while sung, white after */\n#pa .pa-line.pa-timed .pa-s { color: #5d5d62; transition: color .12s; }\n#pa .pa-line.pa-timed .pa-now .pa-s { color: var(--pa-loud); }\n#pa .pa-line.pa-timed .pa-done .pa-s { color: var(--pa-ink); }\n/* no words (intro / solo): the section's chords as one big row */\n#pa .pa-row { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: .15em .7em; vertical-align: middle; }\n#pa .pa-isrow .pa-row .pa-c { font-size: 1.3em; padding: 0; }\n#pa .pa-line2.pa-isrow .pa-row .pa-c { font-size: 1em; }\n\n/* controls: two white pill groups, bottom left */\n#pa .pa-controls { position: absolute; left: 20px; bottom: 20px; gap: 10px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 380px); }\n#pa .pa-group { display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--pa-card); box-shadow: var(--pa-shadow); }\n#pa .pa-group button { min-height: 44px; min-width: 48px; padding: 0 14px; border-radius: 999px; font-size: 16px; font-weight: 800; transition: transform .25s var(--pa-spring), background .15s; }\n#pa .pa-group button:hover { background: var(--pa-line); transform: translateY(-1px); }\n#pa .pa-group button:active { transform: scale(.94); }\n#pa .pa-group .pa-play { background: var(--pa-ink); color: var(--pa-paper); min-width: 56px; }\n#pa .pa-group .pa-play:hover { background: var(--pa-ink); }\n#pa .pa-offset { padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--pa-grey); font-variant-numeric: tabular-nums; white-space: nowrap; }\n#pa .pa-hint {\n  position: absolute; right: 40px; bottom: 214px; padding: 8px 16px; border-radius: 999px; background: var(--pa-loud); color: #111;\n  font-weight: 800; transform: rotate(4deg); animation: pa-hint 3s ease-in-out infinite;\n}\n@keyframes pa-hint { 0%, 100% { transform: rotate(4deg); } 50% { transform: rotate(1deg) translateY(-3px); } }\n#pa .pa-toast { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -8px); padding: 8px 16px; border-radius: 999px; background: var(--pa-ink); color: var(--pa-paper); font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .15s, transform .25s var(--pa-spring); pointer-events: none; z-index: 3; }\n#pa .pa-toast.pa-show { opacity: 1; transform: translate(-50%, 0); }\n#pa .pa-video { position: absolute; right: 20px; bottom: 20px; width: 320px; height: 180px; border-radius: 22px; overflow: hidden; background: #000; box-shadow: var(--pa-shadow); }\n#pa .pa-video iframe { width: 100%; height: 100%; border: 0; display: block; }\n@media (max-width: 760px) {\n  #pa .pa-video { width: 224px; height: 126px; border-radius: 16px; }\n  #pa .pa-hint { right: 24px; bottom: 160px; }\n  #pa .pa-controls { left: 12px; right: 12px; bottom: 156px; max-width: none; }\n}\n\n/* ---- section timeline: lives in the top row (key \u00b7 sections \u00b7 close), slim bars + small labels ---- */\n#pa .pa-sections { display: none; flex: 1; min-width: 0; gap: 3px; align-self: center; }\n#pa[data-state=\"play\"] .pa-sections:not(:empty) { display: flex; }\n#pa[data-state=\"play\"] .pa-sections:not(:empty) ~ .pa-x { margin-left: 0; }\n#pa[data-state=\"play\"] .pa-title:has(+ .pa-sections:not(:empty)) { display: none; }\n#pa .pa-sections button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 6px 0; }\n#pa .pa-sections button:focus { outline: none; }\n#pa .pa-sections s { display: block; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: #2a2a2e; text-decoration: none; transition: background .15s; }\n#pa .pa-sections i { position: absolute; inset: 0; background: var(--pa-loud); transform-origin: left; transform: scaleX(0); }\n#pa .pa-sections span { font: 800 10px var(--pa-font); letter-spacing: .08em; text-transform: uppercase; color: #4d4d52; text-align: left; padding-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .15s; }\n#pa .pa-sections button:hover s { background: #3a3a3f; }\n#pa .pa-sections button:hover span { color: var(--pa-ink); }\n#pa .pa-sections .pa-past s { background: #47474c; }\n#pa .pa-sections .pa-past i { transform: scaleX(0) !important; }\n#pa .pa-sections .pa-cur span { color: var(--pa-ink); }\n";
 document.head.appendChild(s);
 })();
 // Chord-letter -> Roman-numeral conversion. Pure functions, no DOM.
@@ -305,9 +305,10 @@ var ChordTheory = (function () {
 //  - Chrome extension (PC): talks to the local helper, which analyses new songs.
 //  - Userscript (iPad/Android): REMOTE mode — reads timings the PC already published to
 //    github.com/pratpuang/chord-timings. New songs have to be opened once on the PC first.
-// A "Play :" row under the Chord row opens a full-screen carousel: the current chord huge in the
-// middle, the next one dimmed beside it, sliding in on the recording's actual chord changes.
-// Timings come from helper/server.py, which lines dochord's own chord list up with the YouTube audio.
+// A "Play :" row under the Chord row opens a full-screen view: the lyric line being sung, big, with
+// its chords written above the words like the sheet, and the next line faint underneath (v1.7 - the
+// beat-synced chord carousel is gone, his call 2026-12-17: "i just look at the chord on the lyric").
+// Line timing = when it's SUNG (helper's lyric pass); until that lands, when its first chord starts.
 // Spec: PLAY-ALONG-SPEC.md.
 
 (function () {
@@ -427,7 +428,13 @@ var ChordTheory = (function () {
       pos.push([r.li, r.at]);
     });
     return { chords: chords, pos: pos, lines: lines.map(function (l) { return l.text; }),
-      blocks: lines.map(function (l) { return l.blk; }) };
+      blocks: lines.map(function (l) { return l.blk; }),
+      // every chord written on each line, in order, as it's printed (no merging, no repeats)
+      lc: lines.map(function (l) {
+        var a = [];
+        l.at.forEach(function (o, sp) { var t = sp.textContent.trim(); if (t) a.push({ t: t, at: o }); });
+        return a.sort(function (x, y) { return x.at - y.at; });
+      }) };
   }
   var REPEAT = /\(\s*(\d+)\s*(times?|ครั้ง|รอบ)\s*\)|(?:^|\s)[x×]\s*(\d+)\b/i;
   function repeatCount(t) {
@@ -493,17 +500,15 @@ var ChordTheory = (function () {
       '<div class="pa-setup"><p class="pa-msg"></p><div class="pa-results"></div>' +
       '<form class="pa-url"><input type="text" placeholder="…or paste a YouTube link" spellcheck="false">' +
       '<button type="submit">Use</button></form></div>' +
-      '<div class="pa-stage"><div class="pa-banner"></div><div class="pa-label"></div><div class="pa-track"></div>' +
-      '<div class="pa-strip"></div>' +
-      '<div class="pa-bar"><i></i></div>' +
-      '<div class="pa-lyrics"><div class="pa-line"></div><div class="pa-line2"></div></div></div>' +
+      '<div class="pa-stage"><div class="pa-cards"><div class="pa-banner"></div>' +
+      '<div class="pa-line"></div><div class="pa-line2"></div></div></div>' +
       '<div class="pa-controls">' +
       '<div class="pa-group"><button data-pa="back" title="Back 5s (←)">&#8722;5</button>' +
       '<button data-pa="toggle" class="pa-play" title="Play / pause (space)">&#9654;&#xFE0E;</button>' +
       '<button data-pa="fwd" title="Forward 5s (→)">+5</button></div>' +
-      '<div class="pa-group"><button data-pa="early" title="Chords earlier ([)">&#8722;</button>' +
+      '<div class="pa-group"><button data-pa="early" title="Lines earlier ([)">&#8722;</button>' +
       '<span class="pa-offset">timing 0.0s</span>' +
-      '<button data-pa="late" title="Chords later (])">+</button></div></div>' +
+      '<button data-pa="late" title="Lines later (])">+</button></div></div>' +
       '<div class="pa-hint">tap the video to start &#8600;</div>' +
       '<div class="pa-toast"></div><div class="pa-video"></div>';
     document.body.appendChild(root);
@@ -511,12 +516,11 @@ var ChordTheory = (function () {
       root: root, key: root.querySelector('.pa-key'), title: root.querySelector('.pa-title'),
       msg: root.querySelector('.pa-msg'), results: root.querySelector('.pa-results'),
       form: root.querySelector('.pa-url'), input: root.querySelector('.pa-url input'),
-      track: root.querySelector('.pa-track'), label: root.querySelector('.pa-label'),
-      bar: root.querySelector('.pa-bar i'), toast: root.querySelector('.pa-toast'),
+      toast: root.querySelector('.pa-toast'),
       line: root.querySelector('.pa-line'), line2: root.querySelector('.pa-line2'),
       offset: root.querySelector('.pa-offset'), playBtn: root.querySelector('.pa-play'),
       video: root.querySelector('.pa-video'), secs: root.querySelector('.pa-sections'),
-      banner: root.querySelector('.pa-banner'), strip: root.querySelector('.pa-strip')
+      banner: root.querySelector('.pa-banner')
     };
     root.querySelector('.pa-x').addEventListener('click', close);
     ui.form.addEventListener('submit', function (e) {
@@ -678,11 +682,14 @@ var ChordTheory = (function () {
     play.rec.kara = d.karaoke;
     play.rec.klines = d.lines;
     storeSet(play.rec);
-    play.kara = buildKara(play.rec, play.sheet);
-    play.kline = null;
-    play.shown = null;
-    toast(play.kara ? 'lyrics now follow the singing' : 'timing tightened with beats + lyrics');
+    play.cards = buildCards(play.rec, play.sheet);
+    play.secs = sections(play.sheet, play.rec.times);
+    drawSections();
+    play.cur = null;
+    play.sec = -1;
+    toast(d.karaoke && d.karaoke.length ? 'lines now follow the singing' : 'timing tightened');
   }
+
   // a song timed before the slow pass existed: PC asks the helper to refine it, iPad checks GitHub
   function upgrade(rec) {
     if (REMOTE) {
@@ -709,29 +716,10 @@ var ChordTheory = (function () {
   function start(rec) {
     stopPlay();
     setState('play');
-    var chords = readChords();
-    var k = currentKey(chords);
+    var sheet = readSheet();
+    var k = currentKey(sheet.chords);
     var mode = document.documentElement.getAttribute('data-rn-mode') || 'numeral';
     ui.root.classList.toggle('pa-both', mode === 'both');
-    ui.track.innerHTML = '';
-    var sheet = readSheet();
-    var labels = [], fx = [];
-    var items = chords.map(function (c) {
-      var rn = k.key ? ChordTheory.toNumeral(c, k.key) : null;
-      var main = mode === 'off' || !rn ? c : rn;
-      var sub = mode === 'both' && rn ? c : '';
-      var a = k.key ? ChordTheory.analyse(c, k.key) : null;
-      labels.push(main);
-      fx.push(a && a.fn);
-      var d = el('div', 'pa-chord' + (a && a.fn ? ' pa-fn-' + a.fn : ''),
-        (a && a.tag ? '<span class="pa-tag">' + esc(a.tag) + '</span>' : '') +
-        '<span class="pa-main">' + split(main) + '</span>' +
-        (sub ? '<span class="pa-sub">' + esc(sub) + '</span>' : ''));
-      if (main.length > 7) d.classList.add('pa-xlong');          // bVIImaj7/3 shouldn't hit the next chord
-      else if (main.length > 4) d.classList.add('pa-long');
-      ui.track.appendChild(d);
-      return d;
-    });
 
     var frame = el('iframe');
     frame.allow = 'autoplay; encrypted-media';
@@ -742,13 +730,12 @@ var ChordTheory = (function () {
     ui.root.classList.remove('pa-started');
 
     play = {
-      sheet: sheet, rec: rec, items: items, frame: frame, t: 0, at: 0, state: -1, rate: 1, ready: false,
-      offset: rec.offset || 0, shown: null, wind: false, raf: 0, hello: 0, kline: null,
-      labels: labels, fx: fx, sec: -1
+      sheet: sheet, rec: rec, frame: frame, t: 0, at: 0, state: -1, rate: 1, ready: false,
+      offset: rec.offset || 0, raf: 0, hello: 0, key: k, mode: mode, cur: null, sec: -1
     };
     play.secs = sections(sheet, rec.times);
     drawSections();
-    play.kara = buildKara(rec, sheet);
+    play.cards = buildCards(rec, sheet);
     showOffset();
     window.addEventListener('message', onYT);
     // the iframe only starts reporting time after it hears "listening"
@@ -792,16 +779,6 @@ var ChordTheory = (function () {
     return t;
   }
 
-  // index of the chord whose start is <= t (-1 = before the first)
-  function find(times, t) {
-    var lo = 0, hi = times.length - 1, ans = -1;
-    while (lo <= hi) {
-      var mid = (lo + hi) >> 1;
-      if (times[mid] <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
-    }
-    return ans;
-  }
-
   // "bVIImaj7/3" -> b + VII + (maj7/3): the degree is what you read, the quality rides small
   function split(t) {
     var m = /^([b#\u266d\u266f]?)([ivIV]+)(.*)$/.exec(t) || /^()([A-G][#b]?)(.*)$/.exec(t);
@@ -809,120 +786,164 @@ var ChordTheory = (function () {
     return (m[1] ? '<span class="pa-acc">' + esc(m[1]) + '</span>' : '') + esc(m[2]) +
       (m[3] ? '<span class="pa-q">' + esc(m[3]) + '</span>' : '');
   }
-
-  var WIND = 0.09; // seconds of wind-up before each change
-  var LEAD = 0.2;  // the slide takes this long and accelerates: start it early so it LANDS on the change
+  // one chord as it sits above the words: numeral (or name, per the Chord row), function colour
+  function chordHTML(c) {
+    var key = play.key.key, rn = key ? ChordTheory.toNumeral(c, key) : null;
+    var main = play.mode === 'off' || !rn ? c : rn;
+    var a = key ? ChordTheory.analyse(c, key) : null;
+    return '<b class="pa-c' + (a && a.fn ? ' pa-fn-' + a.fn : '') + '">' + split(main) +
+      (play.mode === 'both' && rn ? '<small>' + esc(c) + '</small>' : '') + '</b>';
+  }
 
   function tick() {
     if (!play) return;
-    var r = play.rec;
     var t = clock() + play.offset;
-    var tt = t + (play.state === 1 ? LEAD : 0);
-    var i = find(r.times, tt);
-    var off = i < 0;   // gaps keep the last chord up: it's still what you're holding
-    var key = i + (off ? 'o' : '');
-    if (key !== play.shown) { layout(i, off); play.shown = key; }
-
-    // progress toward the next change, and a short lean-back right before the slide starts
-    var next = r.times[i + 1];
-    var from = i < 0 ? 0 : (off ? r.ends[i] : r.times[i]);
-    var frac = next == null ? 0 : Math.max(0, Math.min(1, (t - from) / (next - from)));
-    ui.bar.style.transform = 'scaleX(' + frac + ')';
-    var wind = next != null && play.state === 1 && next - tt < WIND && next - tt > 0;
     var playing = play.state === 1;
     if (playing !== play.playing) { play.playing = playing; ui.playBtn.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;&#xFE0E;'; }
-    if (wind !== play.wind) { ui.track.classList.toggle('pa-wind', wind); play.wind = wind; }
-    if (play.state === 1 && !play.started) { play.started = true; ui.root.classList.add('pa-started'); }
-    if (play.kara) karaoke(t);
-    if (play.secs) sectionTick(tt);
-
+    if (playing && !play.started) { play.started = true; ui.root.classList.add('pa-started'); }
+    if (play.cards) show(t);
+    if (play.secs) sectionTick(t);
     play.raf = requestAnimationFrame(tick);
   }
 
-  // slot 0 = centre (current), 1 = next, -1 = just left, 2 = waiting offstage right
-  function layout(i, off) {
-    var n = play.items.length;
-    ui.label.textContent = i < 0 ? 'intro' : '';
-    ui.track.classList.toggle('pa-rest', off);
-    for (var j = 0; j < n; j++) {
-      var slot = off ? (j > i ? j - i : j - i - 1) : j - i;
-      var e = play.items[j];
-      var near = slot >= -1 && slot <= 2;
-      e.setAttribute('data-slot', near ? String(slot) : (slot < 0 ? 'gone' : 'far'));
-    }
-    lyrics(i, off);
-    // the queue after the next chord: "then vi › IV › V", shrinking as it goes
-    var html = '';
-    for (var q = i + 2; q <= i + 4 && q < n; q++)
-      html += (q > i + 2 ? '<b>›</b>' : '') + '<span class="' + (play.fx[q] ? 'pa-fn-' + play.fx[q] : '') + '">' + esc(play.labels[q]) + '</span>';
-    ui.strip.innerHTML = html ? '<em>then</em>' + html : '';
+  // ---------- the cards: one sheet line each ----------
+  // A lyric line is timed by when it's SUNG (rec.kara = [[line, char, sec], ...] from the helper's
+  // lyric pass); a line with no words (INTRO : | G | D |, a solo) by when its first chord starts.
+  // Until the lyric pass lands, lyric lines use their first chord too.
+  var THAI_MARK = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/;
+  // the line as shown: hook "*", "( 2 Times )", stray brackets blanked OUT IN PLACE, so char offsets
+  // (chord positions, sung-letter times) still point at the same letters
+  function mask(t) {
+    t = t || '';
+    var m = REPEAT.exec(t);
+    if (m) t = t.slice(0, m.index) + m[0].replace(/./g, ' ') + t.slice(m.index + m[0].length);
+    return t.replace(/\S+/g, function (w) { return /^[*()\[\]|:]+$/.test(w) ? w.replace(/./g, ' ') : w; })
+      .replace(/(^|\s)\*+/g, function (x) { return x.replace(/\*/g, ' '); });
   }
-
-  // fallback until the lyric pass lands: the line holding the current chord, plain (no per-chord flip)
-  function lyrics(i, off) {
-    var sh = play.sheet;
-    if (play.kara || !sh || !sh.pos.length) return;
-    var li = i < 0 ? -1 : sh.pos[i][0], cur = li >= 0 ? lyricText(sh.lines[li]) : '';
-    for (var k0 = li; !cur && k0 + 1 < sh.lines.length && k0 - li < 3; ) cur = lyricText(sh.lines[++k0]), li = cur ? k0 : li;
-    if (ui.line.textContent !== clean(cur)) ui.line.textContent = clean(cur);
-    var nx = '';
-    for (var k = li + 1; k < sh.lines.length && !nx; k++) nx = lyricText(sh.lines[k]);
-    ui.line2.textContent = clean(nx);
-  }
-
-  // ---------- lyrics timed by when they're actually SUNG (helper's lyric pass) ----------
-  // rec.kara = [[line, char, sec], ...] for every lyric letter. A line splits into phrases at its
-  // spaces; a phrase lights when its first letter is sung. Chords keep their own timing: the two
-  // don't have to change together.
-  function buildKara(rec, sheet) {
-    if (!rec || !rec.kara || !rec.kara.length || !rec.klines || !sheet) return null;
-    if (rec.klines.join('\n') !== sheet.lines.join('\n')) return null;   // sheet edited since: positions are off
-    var at = {};
-    rec.kara.forEach(function (k) { (at[k[0]] || (at[k[0]] = {}))[k[1]] = k[2]; });
-    var out = [];
-    Object.keys(at).map(Number).sort(function (a, b) { return a - b; }).forEach(function (li) {
-      var text = sheet.lines[li], times = at[li], ph = [], idx = 0, lastT = 0;
-      text.split(/(\s+)/).forEach(function (seg) {
+  function buildCards(rec, sheet) {
+    var lines = sheet.lines, cards = [], sung = {};
+    // sung lines (only if the sheet still reads the way it did when the helper timed it)
+    if (rec.kara && rec.kara.length && rec.klines && rec.klines.join('\n') === lines.join('\n')) {
+      rec.kara.forEach(function (k) { (sung[k[0]] || (sung[k[0]] = {}))[k[1]] = k[2]; });
+    } else sung = {};
+    Object.keys(sung).forEach(function (li) {
+      li = +li;
+      var text = mask(lines[li]), times = sung[li], ph = [], re = /\S+/g, m, last = 0;
+      while ((m = re.exec(text))) {
         var t0 = null;
-        for (var c = idx; c < idx + seg.length; c++) if (times[c] != null) { if (t0 == null) t0 = times[c]; lastT = times[c]; }
-        if (/\S/.test(seg) && !/^[*()]+$/.test(seg)) ph.push({ text: seg.replace(/^\*+/, ""), t0: t0 });
-        idx += seg.length;
-      });
+        for (var c = m.index; c < m.index + m[0].length; c++) if (times[c] != null) { if (t0 == null) t0 = times[c]; last = Math.max(last, times[c]); }
+        ph.push({ a: m.index, b: m.index + m[0].length, t0: t0 });
+      }
       var timed = ph.filter(function (p) { return p.t0 != null; });
       if (!timed.length) return;
-      timed.forEach(function (p, k) { p.t1 = timed[k + 1] ? timed[k + 1].t0 : lastT + 0.6; });
-      out.push({ li: li, start: timed[0].t0, end: timed[timed.length - 1].t1, ph: ph });
+      timed.forEach(function (p, k) { p.t1 = timed[k + 1] ? timed[k + 1].t0 : last + 0.6; });
+      cards.push({ li: li, start: timed[0].t0, end: timed[timed.length - 1].t1, ph: ph, sung: true });
     });
-    return out.length ? out : null;
+    // the rest: by chord time, every time the chord list walks onto the line (repeats included)
+    var prev = -1;
+    sheet.pos.forEach(function (p, i) {
+      var li = p[0];
+      if (li !== prev && !sung[li] && rec.times[i] != null) {
+        var words = !!lyricText(lines[li]);
+        cards.push({ li: li, start: rec.times[i], row: !words, ph: words ? phrases(lines[li]) : [] });
+      }
+      prev = li;
+    });
+    cards.sort(function (a, b) { return a.start - b.start; });
+    cards.forEach(function (c, k) {
+      var nx = cards[k + 1];
+      if (c.end == null) c.end = nx ? nx.start : c.start + 8;
+    });
+    return cards.length ? cards : null;
   }
+  function phrases(t) {
+    var re = /\S+/g, m, out = [], s = mask(t);
+    while ((m = re.exec(s))) out.push({ a: m.index, b: m.index + m[0].length, t0: null });
+    return out;
+  }
+
+
+  // A line as chunks: each word (split again wherever a chord is written mid-word), with its chord
+  // (or an empty slot) stacked ABOVE it. Chunks are inline boxes in normal text flow, so a chord can
+  // never sit on top of another one or on the words - a wide chord just widens its own chunk.
+  function cardHTML(card) {
+    var sh = play.sheet, raw = sh.lines[card.li] || '', text = mask(raw);
+    if (card.row) {
+      var cs = sh.lc[card.li].map(function (c) { return chordHTML(c.t); }).join('');
+      return '<span class="pa-row">' + cs + '</span>';   // its name is the section banner above
+    }
+    // chord offsets: a chord written in the gap between words belongs to the next word; never split
+    // a Thai vowel/tone mark from its consonant
+    var at = sh.lc[card.li].map(function (c) {
+      var o = Math.min(c.at, text.length);
+      while (o < text.length && /\s/.test(text[o])) o++;
+      while (o > 0 && o < text.length && THAI_MARK.test(text[o])) o--;
+      return { t: c.t, o: o };
+    });
+    var out = '', ci = 0;
+    card.ph.forEach(function (p, k) {
+      var cuts = [];
+      while (ci < at.length && at[ci].o < p.b) { cuts.push(at[ci]); ci++; }
+      var segs = [], from = p.a;
+      // chords at or before the word's start ride on its first chunk; stacked chords get empty chunks
+      var lead = cuts.filter(function (c) { return c.o <= p.a; });
+      var mid = cuts.filter(function (c) { return c.o > p.a; });
+      for (var q = 0; q < lead.length - 1; q++) segs.push({ c: lead[q].t, s: '' });
+      var cur = lead.length ? lead[lead.length - 1].t : null;
+      mid.forEach(function (c) { segs.push({ c: cur, s: text.slice(from, c.o) }); cur = c.t; from = c.o; });
+      segs.push({ c: cur, s: text.slice(from, p.b) });
+      out += (k ? ' ' : '') + '<span class="pa-w" data-ph="' + k + '">' + segs.map(function (g) {
+        return '<span class="pa-k">' + (g.c ? chordHTML(g.c) : '<b class="pa-c pa-none">&nbsp;</b>') +
+          '<span class="pa-s">' + (g.s ? esc(g.s) : '&nbsp;') + '</span></span>';
+      }).join('') + '</span>';
+    });
+    // chords written after the last word (the line's tail)
+    var tail = at.slice(ci).map(function (c) {
+      return '<span class="pa-k">' + chordHTML(c.t) + '<span class="pa-s">&nbsp;</span></span>';
+    }).join('');
+    if (tail) out += ' <span class="pa-w pa-tail">' + tail + '</span>';
+    return out;
+  }
+
   var KLEAD = 0.25;   // a touch early so you read it as it's sung
-  function karaoke(t) {
-    var K = play.kara, tt = t + KLEAD, n = -1;
+  function show(t) {
+    var K = play.cards, tt = t + KLEAD, n = -1;
     for (var j = 0; j < K.length; j++) { if (K[j].start <= tt) n = j; else break; }
-    var soon = n < 0 || (tt > K[n].end + 1.5 && K[n + 1]);   // gap: show what's coming, dimmed
-    var line = soon ? K[n + 1] || K[0] : K[n];
-    if (play.kline !== line) {
-      play.kline = line;
-      ui.line.innerHTML = line.ph.map(function (p) { return '<span class="pa-ph">' + esc(p.text) + '</span>'; }).join(' ');
-      play.kspans = ui.line.querySelectorAll('.pa-ph');
+    // before the first line, or a long gap after a sung line: show what's coming, dimmed
+    var soon = n < 0 || (K[n].sung && tt > K[n].end + 1.5 && K[n + 1]);
+    var card = soon ? K[n + 1] || K[0] : K[n];
+    if (play.cur !== card) {
+      play.cur = card;
+      ui.line.innerHTML = cardHTML(card);
+      ui.line.classList.toggle('pa-isrow', !!card.row);
+      ui.line.classList.toggle('pa-timed', !!card.sung);
+      play.words = ui.line.querySelectorAll('.pa-w[data-ph]');
       ui.line.classList.remove('pa-pop');
       void ui.line.offsetWidth;
       ui.line.classList.add('pa-pop');
-      var after = K[K.indexOf(line) + 1];
-      ui.line2.textContent = after ? sheet2(after) : '';
+      var after = K[K.indexOf(card) + 1];
+      ui.line2.innerHTML = after ? cardHTML(after) : '';
+      ui.line2.classList.toggle('pa-isrow', !!(after && after.row));
+      fitAll();
     }
     ui.line.classList.toggle('pa-soon', !!soon);
-    var prevT = -1;
-    for (var s = 0; s < line.ph.length; s++) {
-      var p = line.ph[s], t0 = p.t0 != null ? p.t0 : prevT;
-      if (p.t0 != null) prevT = p.t0;
-      var st = soon || t0 < 0 || tt < t0 ? 'pa-ph' : (p.t1 != null && tt >= p.t1 && s < line.ph.length - 1 ? 'pa-ph pa-done' : 'pa-ph pa-now');
-      if (play.kspans[s].className !== st) play.kspans[s].className = st;
+    // the phrase being sung lights; sung ones go white, later ones stay grey
+    if (!card.sung) return;
+    for (var s = 0; s < card.ph.length; s++) {
+      var p = card.ph[s], w = play.words[s];
+      if (!w) continue;
+      var st = soon || p.t0 == null || tt < p.t0 ? 'pa-w' : (tt >= p.t1 && s < card.ph.length - 1 ? 'pa-w pa-done' : 'pa-w pa-now');
+      if (w.className !== st) w.className = st;
     }
   }
-  function sheet2(k) { return clean(play.sheet.lines[k.li]); }
-  // a sheet line as shown: no hook "*", no "( 2 Times )"
-  function clean(t) { return (t || '').replace(REPEAT, ' ').replace(/^\s*\*+\s*/, '').replace(/\s+/g, ' ').trim(); }
+  // a long line must not run off the stage: shrink the font until both lines fit their boxes
+  function fitAll() { fit(ui.line, 1); fit(ui.line2, 1); }
+  function fit(box, scale) {
+    box.style.fontSize = '';
+    var base = parseFloat(getComputedStyle(box).fontSize), max = box === ui.line ? ui.root.clientHeight * 0.42 : ui.root.clientHeight * 0.18;
+    for (var f = 1; f > 0.45 && box.scrollHeight > max; f -= 0.08) box.style.fontSize = (base * f) + 'px';
+  }
+  window.addEventListener('resize', function () { if (play && play.cur) fitAll(); });
   // ---------- sections: intro / A / B / hook / instru, named the way Thai chord sheets do ----------
   // A block is what dochord puts between <hr>s. INTRO/INSTRU/SOLO/OUTRO say what they are; "*" marks
   // the hook; other blocks get letters by chord pattern (same chords = same letter: verse 1 and 2 are A).
@@ -983,7 +1004,7 @@ var ChordTheory = (function () {
     cancelAnimationFrame(play.raf);
     clearInterval(play.hello);
     window.removeEventListener('message', onYT);
-    if (ui) { ui.video.innerHTML = ''; ui.track.classList.remove('pa-wind', 'pa-rest'); ui.label.textContent = ''; ui.line.innerHTML = ''; ui.line2.textContent = ''; ui.secs.innerHTML = ''; ui.strip.innerHTML = ''; ui.banner.textContent = ''; ui.banner.classList.remove('pa-show'); }
+    if (ui) { ui.video.innerHTML = ''; ui.line.innerHTML = ''; ui.line2.innerHTML = ''; ui.secs.innerHTML = ''; ui.banner.textContent = ''; ui.banner.classList.remove('pa-show'); }
     play = null;
   }
 
